@@ -8,8 +8,11 @@ use gl_store::now;
 use gl_templates::Kind;
 
 /// (what it makes, label, badge, CSS class of the picture)
-const CARDS: [(Kind, &str, &str, &str); 2] =
-    [(Kind::Document, tx("Document"), "MD", "doc"), (Kind::Presentation, tx("Presentation"), "SLIDES", "slides")];
+const CARDS: [(Kind, &str, &str, &str); 3] = [
+    (Kind::Document, tx("Document"), "TEXT", "doc"),
+    (Kind::Spreadsheet, tx("Spreadsheet"), "SHEET", "sheet"),
+    (Kind::Presentation, tx("Presentation"), "SLIDES", "slides"),
+];
 
 #[component]
 pub fn HomePage() -> Element {

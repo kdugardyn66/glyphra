@@ -1,5 +1,5 @@
-//! The Markdown templates shipped with Glyphra: documents and presentations
-//! (`<!-- slide -->` markers). Carried over from mdCraft.
+//! The Markdown templates shipped with Glyphra: documents, presentations (`<!-- slide -->`
+//! markers) and spreadsheets (Markdown tables, `type: spreadsheet` in the front matter). Carried over from mdCraft.
 //!
 //! Templates may contain placeholders that [`instantiate`] fills in: `{{author}}`, `{{date}}`,
 //! `{{date_long}}`, `{{month_year}}`, `{{year}}`, `{{next_year}}`, `{{quarter}}`.
@@ -13,16 +13,18 @@
 pub enum Kind {
     Document,
     Presentation,
+    Spreadsheet,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 2] = [Kind::Document, Kind::Presentation];
+    pub const ALL: [Kind; 3] = [Kind::Document, Kind::Spreadsheet, Kind::Presentation];
 
     /// Tab title on the Templates page.
     pub fn plural(self) -> &'static str {
         match self {
             Kind::Document => "Documents",
             Kind::Presentation => "Presentations",
+            Kind::Spreadsheet => "Spreadsheets",
         }
     }
 }
@@ -273,9 +275,108 @@ static TEMPLATES: &[Template] = &[
         "Business",
         "Plan"
     ),
+    t!(
+        "blank-sheet",
+        "Blank spreadsheet",
+        Spreadsheet,
+        "office",
+        "sheets/blank.md",
+        "A table with four columns, ready to fill in.",
+        "empty new table grid",
+        "Personal",
+        "Table"
+    ),
+    t!(
+        "budget",
+        "Monthly budget",
+        Spreadsheet,
+        "office",
+        "sheets/budget.md",
+        "Income and expenses, planned against actual, with a summary.",
+        "money household finance spending",
+        "Personal",
+        "Finance"
+    ),
+    t!(
+        "expenses",
+        "Expense report",
+        Spreadsheet,
+        "office",
+        "sheets/expenses.md",
+        "Expenses per line and per category, with a total and an approval block.",
+        "claim travel reimbursement",
+        "Business",
+        "Finance"
+    ),
+    t!(
+        "invoice",
+        "Invoice",
+        Spreadsheet,
+        "office",
+        "sheets/invoice.md",
+        "Lines with quantity and price, subtotal, VAT and total due.",
+        "bill customer payment",
+        "Business",
+        "Finance"
+    ),
+    t!(
+        "project-tracker",
+        "Project tracker",
+        Spreadsheet,
+        "office",
+        "sheets/project-tracker.md",
+        "Tasks with owner, status, due date and priority, and a status count.",
+        "tasks plan planning kanban",
+        "Business",
+        "Plan"
+    ),
+    t!(
+        "sales",
+        "Sales tracker",
+        Spreadsheet,
+        "office",
+        "sheets/sales.md",
+        "Sales per region and quarter with totals.",
+        "revenue quarter region",
+        "Business",
+        "Sales"
+    ),
+    t!(
+        "inventory",
+        "Inventory list",
+        Spreadsheet,
+        "office",
+        "sheets/inventory.md",
+        "Stock, minimum, unit cost and value, with a reorder flag.",
+        "stock warehouse supplies",
+        "Business",
+        "Inventory"
+    ),
+    t!(
+        "timesheet",
+        "Timesheet",
+        Spreadsheet,
+        "office",
+        "sheets/timesheet.md",
+        "Hours per day and project, with a weekly total.",
+        "hours work time week",
+        "Business",
+        "Time"
+    ),
+    t!(
+        "gradebook",
+        "Gradebook",
+        Spreadsheet,
+        "office",
+        "sheets/gradebook.md",
+        "Students, test results and averages.",
+        "school marks class teacher",
+        "Education",
+        "Grades"
+    ),
 ];
 
-/// Every template: documents and presentations.
+/// Every template: documents, presentations and spreadsheets.
 pub fn all() -> &'static [Template] {
     TEMPLATES
 }
@@ -414,6 +515,30 @@ mod tests {
     fn presentations_have_slides_and_the_rest_do_not() {
         for t in all() {
             assert_eq!(t.source.contains("<!-- slide"), t.kind == Kind::Presentation, "{}", t.id);
+        }
+    }
+
+    #[test]
+    fn spreadsheets_are_markdown_tables_that_hold_together() {
+        let sheets: Vec<_> = all().iter().filter(|t| t.kind == Kind::Spreadsheet).collect();
+        assert!(sheets.len() >= 9);
+        for t in sheets {
+            let text = t.source.replace("\r\n", "\n");
+            assert!(text.contains("\ntype: spreadsheet\n"), "{} does not say it is a spreadsheet", t.id);
+            assert!(text.lines().any(|l| l.starts_with("| -") || l.starts_with("| :")), "{} has no table", t.id);
+            // every row of a table has as many cells as its header
+            let mut width = None;
+            for line in text.lines() {
+                if line.starts_with('|') {
+                    let n = line.matches('|').count();
+                    assert_eq!(*width.get_or_insert(n), n, "{}: uneven row {line}", t.id);
+                } else {
+                    width = None;
+                }
+            }
+        }
+        for t in all().iter().filter(|t| t.kind != Kind::Spreadsheet) {
+            assert!(!t.source.contains("type: spreadsheet"), "{}", t.id);
         }
     }
 

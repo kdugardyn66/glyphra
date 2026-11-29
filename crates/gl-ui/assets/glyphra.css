@@ -32,6 +32,7 @@
   --c-doc: #3d7bb5;
   --c-other: #5fa535;
   --c-slides: #d9843f;
+  --c-sheet: #3f9a5e;
   color-scheme: light;
 }
 .app[data-theme="dark-modern"] {
@@ -308,12 +309,17 @@ h1, h2, h3, p { margin: 0; }
 .card-label { font-size: 15px; }
 .art { position: relative; width: 100%; height: 118px; display: grid; place-items: center; padding-top: 14px; --tone: var(--c-doc); }
 .art.slides { --tone: var(--c-slides); }
+.art.sheet { --tone: var(--c-sheet); }
 .badge { position: absolute; top: 4px; inset-inline-start: 10px; padding: 2px 9px; border-radius: 7px; background: var(--tone); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .02em; }
 .mini { width: 70px; height: 86px; margin-top: 12px; background: #fff; border-radius: 5px; box-shadow: 0 1px 6px rgba(0,0,0,.18); padding: 9px 8px; display: flex; flex-direction: column; gap: 5px; overflow: hidden; }
 .bar { display: block; height: 5px; border-radius: 1.5px; background: color-mix(in srgb, var(--tone) 40%, #fff); }
 .slides .mini { width: 82px; height: 60px; }
 .slides .bar:nth-child(n+3) { display: none; }
 .slides .bar:first-child { height: 20px; }
+.sheet .mini { width: 78px; height: 66px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; align-content: start; }
+.sheet .bar { height: 7px; border-radius: 1px; }
+.sheet .bar:nth-child(-n+4) { background: var(--tone); }
+.sheet .bar:nth-child(n+17) { display: none; }
 
 .table { margin-top: 6px; }
 .thead, .trow { display: flex; align-items: center; gap: 12px; padding: 0 16px; }
@@ -417,7 +423,7 @@ h1, h2, h3, p { margin: 0; }
 .tool:hover { background: var(--hover); }
 .tool-ico { width: 38px; height: 46px; flex: none; border-radius: 4px; border: 1.5px solid var(--border-strong); display: grid; place-items: end start; font-size: 9px; font-weight: 800; color: #fff; }
 .tool-ico { background: linear-gradient(var(--tone, var(--c-doc)), var(--tone, var(--c-doc))) 0 100% / 100% 40% no-repeat; padding: 0 0 2px 3px; text-align: center; place-items: end center; }
-.tool-ico.other { --tone: var(--c-other); } .tool-ico.slides { --tone: var(--c-slides); } .tool-ico.doc { --tone: var(--c-doc); }
+.tool-ico.other { --tone: var(--c-other); } .tool-ico.slides { --tone: var(--c-slides); } .tool-ico.sheet { --tone: var(--c-sheet); } .tool-ico.doc { --tone: var(--c-doc); }
 .tool-tx { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .tool-title { font-size: 15px; }
 .tool-desc { font-size: 13px; color: var(--muted); line-height: 1.3; }

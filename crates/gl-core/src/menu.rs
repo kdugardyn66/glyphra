@@ -68,6 +68,7 @@ pub fn menu_bar(mac: bool) -> Vec<Menu> {
     }
     let mut file = vec![
         item("file.new.document", tx("New Document"), Some("CmdOrCtrl+N"), Command::NewDocument(Kind::Document)),
+        item("file.new.spreadsheet", tx("New Spreadsheet"), None, Command::NewDocument(Kind::Spreadsheet)),
         item("file.new.presentation", tx("New Presentation"), None, Command::NewDocument(Kind::Presentation)),
         item("file.templates", tx("New from Template…"), None, Command::ShowPage(Page::Templates)),
         Entry::Separator,

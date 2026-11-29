@@ -113,6 +113,10 @@ set `GLYPHRA_REGION_EXPECTED` to run the test that compares all countries with t
 
 A model of a connected provider can be changed or moved to another provider with "Edit" in the model's menu.
 
+## Spreadsheets
+
+A spreadsheet is a Markdown file: `type: spreadsheet` in the front matter, and every sheet a `## Heading` with a pipe table under it. **Create new › Spreadsheet** on Home, **File › New Spreadsheet** and the Spreadsheets tab of Templates (budget, expense report, invoice, project tracker, sales tracker, inventory, timesheet, gradebook, blank) make one; AI Tools has a Spreadsheet group (summarize, analyze, check calculations, clean up, add totals, sort, charts, explain, translate, CSV). Numbers are plain values: nothing is calculated yet, formulas come with the editor. Templates live in `templates/sheets/`.
+
 ## Help
 
 **Help** (the button above Settings in the left menu bar, **Help › Glyphra Help**, or **F1**) opens the manual: topics at the left like the sections of Settings, and for each topic a full description with screenshots. The text is in `crates/gl-ui/src/help.rs`; the screenshots are in `crates/gl-ui/assets/help/` and are compiled into the program, so Help works offline. When a page changes, retake its screenshot (1280×820 window, light theme, the sample data in `docs/`-style fixtures) and keep the file name. The manual is English only; the topic names and menu items are translated.

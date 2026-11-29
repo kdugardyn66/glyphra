@@ -8,7 +8,7 @@ use gl_core::{AppModel, Command, NoticeKind, chat, t, tr, tx};
 /// One group of tools on the page.
 pub struct Section {
     pub title: &'static str,
-    /// CSS class of the file icon (`doc`, `slides`, `other`).
+    /// CSS class of the file icon (`doc`, `slides`, `sheet`, `other`).
     pub accent: &'static str,
     /// The letter on the file icon.
     pub letter: &'static str,
@@ -16,7 +16,7 @@ pub struct Section {
     pub tools: &'static [(&'static str, &'static str)],
 }
 
-pub const SECTIONS: [Section; 3] = [
+pub const SECTIONS: [Section; 4] = [
     Section {
         title: tx("Document"),
         accent: "doc",
@@ -29,6 +29,23 @@ pub const SECTIONS: [Section; 3] = [
             (tx("Fix Formatting"), tx("Make headings, lists and spacing consistent")),
             (tx("Summarize Document"), tx("Get the key points, figures and dates")),
             (tx("Convert to Book"), tx("Turn documents into e-books (EPUB)")),
+        ],
+    },
+    Section {
+        title: tx("Spreadsheet"),
+        accent: "sheet",
+        letter: "S",
+        tools: &[
+            (tx("Summarize Spreadsheet"), tx("Totals, trends and what stands out")),
+            (tx("Analyze Data"), tx("Find patterns, outliers and insights")),
+            (tx("Check Calculations"), tx("Recalculate totals and averages")),
+            (tx("Clean Up Table"), tx("Fix formats, spacing and duplicates")),
+            (tx("Add Totals"), tx("Add total and average rows or columns")),
+            (tx("Sort Table"), tx("Sort the rows by a column you choose")),
+            (tx("Suggest Charts"), tx("Which charts fit this data")),
+            (tx("Explain Spreadsheet"), tx("What each sheet is for, in plain words")),
+            (tx("Translate Spreadsheet"), tx("Translate the text and keep the numbers")),
+            (tx("Convert to CSV"), tx("Give every table as CSV")),
         ],
     },
     Section {

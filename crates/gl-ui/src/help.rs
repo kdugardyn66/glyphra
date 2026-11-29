@@ -60,6 +60,8 @@ shots!(
     "chat-wide",
     "doc-open",
     "help",
+    "sheet-open",
+    "templates-sheets",
 );
 
 /// A screenshot as a `data:` address, made once.
@@ -141,7 +143,7 @@ fn part(p: Part) -> Vec<Block> {
     match p {
         Part::Start => vec![
             P(
-                "Glyphra is an editor for Markdown documents and presentations, with an AI assistant next to your text. It runs on macOS, Windows and Linux. This manual describes version 0.1.3.",
+                "Glyphra is an editor for Markdown documents, presentations and spreadsheets, with an AI assistant next to your text. It runs on macOS, Windows and Linux. This manual describes version 0.1.3.",
             ),
             Shot("home", "The Home page: create a document, or go back to something you opened before."),
             H("What is where"),
@@ -183,7 +185,15 @@ fn part(p: Part) -> Vec<Block> {
             Shot("home", "Home: Create new, the buttons Cleanup and Clear all, and the list of files."),
             H("Create new"),
             P(
-                "**Document** makes a new, empty Markdown document and **Presentation** a new slide deck. The file is saved at once in the *Glyphra* folder inside your Documents folder, with a name such as *Untitled document*, and opens in its own tab. If a file with that name already exists, a number is added; nothing is overwritten.",
+                "**Document** makes a new, empty Markdown document, **Spreadsheet** a new spreadsheet and **Presentation** a new slide deck. The file is saved at once in the *Glyphra* folder inside your Documents folder, with a name such as *Untitled document*, and opens in its own tab. If a file with that name already exists, a number is added; nothing is overwritten.",
+            ),
+            H("Spreadsheets"),
+            Shot("sheet-open", "A spreadsheet is a Markdown file: every sheet is a heading with a table under it."),
+            P(
+                "A Glyphra spreadsheet is an ordinary Markdown file, so it opens in any text editor and works with Git. The front matter at the top says *type: spreadsheet*. Every sheet is a second-level heading (*## Sheet name*) with a table under it; the first row of the table holds the column titles. Right-aligned columns (a colon at the end of the dashes) hold numbers.",
+            ),
+            Note(
+                "In this version the numbers in a spreadsheet are typed values, not formulas: nothing is recalculated when you change one. The templates have their totals filled in. Ask AI Chat to **Check Calculations** or **Add Totals** (Spreadsheet tools) when you change figures. Calculation arrives with the editor.",
             ),
             H("The list of files"),
             P(
@@ -230,12 +240,13 @@ fn part(p: Part) -> Vec<Block> {
         ],
         Part::Templates => vec![
             P(
-                "Templates are ready-made documents and presentations. Choosing one creates a new file from it, in the Glyphra folder inside your Documents folder; the template itself never changes.",
+                "Templates are ready-made documents, presentations and spreadsheets. Choosing one creates a new file from it, in the Glyphra folder inside your Documents folder; the template itself never changes.",
             ),
-            Shot("templates", "Templates: search, filters, the Documents and Presentations tabs and a page bar."),
+            Shot("templates", "Templates: search, filters, the Documents, Spreadsheets and Presentations tabs and a page bar."),
+            Shot("templates-sheets", "The Spreadsheets tab: budget, invoice, expense report, tracker and more."),
             H("Choosing"),
             Steps(&[
-                "Choose the **Documents** or **Presentations** tab.",
+                "Choose the **Documents**, **Spreadsheets** or **Presentations** tab.",
                 "Type in the search box (for example *invoice*) or narrow the list with **Category**, **Purpose** and **Language**.",
                 "Click a template. A new document is created, filled in with your name (from Settings › General) and today's date where the template has such fields, and opened in a tab.",
             ]),
@@ -317,12 +328,12 @@ fn part(p: Part) -> Vec<Block> {
         ],
         Part::AiTools => vec![
             P(
-                "AI Tools is a catalogue of jobs that AI can do on a document or a presentation. Each tool is a ready-made prompt that runs in AI Chat on the document you are looking at.",
+                "AI Tools is a catalogue of jobs that AI can do on a document, a presentation or a spreadsheet. Each tool is a ready-made prompt that runs in AI Chat on the document you are looking at.",
             ),
-            Shot("ai-tools", "AI Tools: Document, Presentation and Other Tools."),
+            Shot("ai-tools", "AI Tools: Document, Spreadsheet, Presentation and Other Tools."),
             H("Using a tool"),
             Steps(&[
-                "Open the document (or presentation) you want the tool to work on.",
+                "Open the document (presentation, spreadsheet) you want the tool to work on.",
                 "Open **AI Tools** in the left menu bar and click the tool, or press the Tools button in AI Chat and choose it there.",
                 "The AI Chat panel opens, the tool's request is sent with your document, and the answer arrives in the conversation.",
             ]),
@@ -341,6 +352,16 @@ fn part(p: Part) -> Vec<Block> {
                 ("Improve Slides", "Tightens titles and bullet points."),
                 ("Speaker Notes", "Writes notes for every slide."),
                 ("Translate Presentation", "Translates a deck and keeps its layout."),
+                ("Summarize Spreadsheet", "What each sheet holds, key totals and what stands out."),
+                ("Analyze Data", "Patterns, trends and outliers, with the numbers behind them."),
+                ("Check Calculations", "Recomputes totals, averages and differences and lists the ones that do not match."),
+                ("Clean Up Table", "Consistent formats and spacing, no duplicates; values stay the same."),
+                ("Add Totals", "Adds total and average rows or columns with the values filled in."),
+                ("Sort Table", "Sorts by a column you name and keeps the total row at the bottom."),
+                ("Suggest Charts", "Which charts fit the data, and what goes on each axis."),
+                ("Explain Spreadsheet", "What each sheet and column is for, in plain words."),
+                ("Translate Spreadsheet", "Translates headings and labels and keeps numbers and structure."),
+                ("Convert to CSV", "Every table as CSV."),
                 ("Check Before Publishing", "Finds local paths, broken links and the like before you share a file."),
                 ("Remove Personal Data", "Clears names, emails and phone numbers."),
             ]),
@@ -469,7 +490,10 @@ fn part(p: Part) -> Vec<Block> {
             ]),
             H("The menus"),
             Table(&[
-                ("File", "New Document, New Presentation, New from Template…, Open…, Close Tab, and (not on macOS) Settings… and Quit."),
+                (
+                    "File",
+                    "New Document, New Spreadsheet, New Presentation, New from Template…, Open…, Close Tab, and (not on macOS) Settings… and Quit.",
+                ),
                 ("Edit", "Undo, Redo, Cut, Copy, Paste, Select All."),
                 ("View", "Home, Open, Templates, Collaboration, AI Tools, AI Chat, full screen."),
                 ("Window", "Minimize, Zoom."),

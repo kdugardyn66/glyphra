@@ -348,6 +348,46 @@ pub fn tool(title: &str) -> Option<ToolPrompt> {
             "Translate the presentation and keep its slide structure and Markdown. Ask me which language, and wait for my answer.",
             Needs::Document,
         ),
+        "Summarize Spreadsheet" => (
+            "Summarize the spreadsheet: what each sheet or table holds, the key totals and figures, and anything that stands out (the largest and smallest values, big changes, gaps).",
+            Needs::Document,
+        ),
+        "Analyze Data" => (
+            "Analyze the data in the spreadsheet: patterns and trends, outliers, and anything that looks wrong or surprising. Support every point with the numbers it comes from, and end with what I should look at first.",
+            Needs::Document,
+        ),
+        "Check Calculations" => (
+            "Check the calculations in the spreadsheet. Recompute every total, subtotal, average, difference and percentage from the numbers in the tables, and list each one that does not match: where it is, the value that is written, and the value it should be. Say so if everything is right.",
+            Needs::Document,
+        ),
+        "Clean Up Table" => (
+            "Clean up the tables in the spreadsheet: trim spaces, make number and date formats consistent, use the same spelling for the same thing, remove duplicate rows and align the columns. Give the full corrected Markdown and do not change any value other than formatting, then list what you changed.",
+            Needs::Document,
+        ),
+        "Add Totals" => (
+            "Add totals to the tables in the spreadsheet where they make sense: a total row (and an average row where it is useful) and, for tables with several numeric columns, a total column. Calculate the values yourself, write them as plain numbers in the same format as the rest of the table, and give the full Markdown.",
+            Needs::Document,
+        ),
+        "Sort Table" => (
+            "Sort a table of the spreadsheet. Ask me which table, which column and whether ascending or descending, and wait for my answer. Then give the full table in Markdown with its total row kept at the bottom.",
+            Needs::Document,
+        ),
+        "Suggest Charts" => (
+            "Suggest which charts would show the data of the spreadsheet well: for each, the chart type, what goes on each axis, which columns it uses and why it fits. Keep it to the three or four most useful.",
+            Needs::Document,
+        ),
+        "Explain Spreadsheet" => (
+            "Explain the spreadsheet in plain words: what each sheet and table is for, what the columns mean, how the totals are made up and how to read it.",
+            Needs::Document,
+        ),
+        "Translate Spreadsheet" => (
+            "Translate the text of the spreadsheet (headings, labels, notes) and keep the numbers, dates, codes and the Markdown table structure exactly as they are. Ask me which language, and wait for my answer.",
+            Needs::Document,
+        ),
+        "Convert to CSV" => (
+            "Convert every table of the spreadsheet to CSV: one code block per table, preceded by the name of its sheet, with a comma as separator, quotes where a value contains a comma, and numbers without thousands separators.",
+            Needs::Document,
+        ),
         "Check Before Publishing" => (
             "Check the document before it is published. List local file paths (such as /Users/…, C:\\… or file://), and links that look broken: empty, malformed, placeholders such as example.com or TODO, or pointing to the writer's own computer. You cannot open the links, so say that you only judged how they look. Also list leftover notes like TODO or draft remarks.",
             Needs::Document,
@@ -523,6 +563,16 @@ mod tests {
             "Improve Slides",
             "Speaker Notes",
             "Translate Presentation",
+            "Summarize Spreadsheet",
+            "Analyze Data",
+            "Check Calculations",
+            "Clean Up Table",
+            "Add Totals",
+            "Sort Table",
+            "Suggest Charts",
+            "Explain Spreadsheet",
+            "Translate Spreadsheet",
+            "Convert to CSV",
             "Check Before Publishing",
             "Remove Personal Data",
         ] {

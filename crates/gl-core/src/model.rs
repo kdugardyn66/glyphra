@@ -899,6 +899,7 @@ impl AppModel {
         let (base, text) = match kind {
             Kind::Document => ("Untitled document", blank_text(Kind::Document, &vars)),
             Kind::Presentation => ("Untitled presentation", blank_text(Kind::Presentation, &vars)),
+            Kind::Spreadsheet => ("Untitled spreadsheet", blank_text(Kind::Spreadsheet, &vars)),
         };
         self.create_and_open(base, &text);
     }
@@ -1744,6 +1745,7 @@ pub fn blank_text(kind: Kind, vars: &tpl::Vars) -> String {
     let text = match kind {
         Kind::Document => tpl::get("blank").map(|t| t.source).unwrap_or("# Untitled\n"),
         Kind::Presentation => tpl::get("blank-deck").map(|t| t.source).unwrap_or("# Untitled\n"),
+        Kind::Spreadsheet => tpl::get("blank-sheet").map(|t| t.source).unwrap_or("# Untitled\n"),
     };
     tpl::fill(text, vars)
 }
@@ -1815,17 +1817,23 @@ mod tests {
     #[test]
     fn new_documents_are_created_listed_and_opened() {
         let mut f = fixture();
-        for (kind, name) in [(Kind::Document, "Untitled document.md"), (Kind::Presentation, "Untitled presentation.md")] {
+        for (kind, name) in [
+            (Kind::Document, "Untitled document.md"),
+            (Kind::Presentation, "Untitled presentation.md"),
+            (Kind::Spreadsheet, "Untitled spreadsheet.md"),
+        ] {
             f.m.dispatch(Command::NewDocument(kind));
             assert!(f.m.settings.documents_dir.join(name).is_file(), "{name}");
         }
         f.m.dispatch(Command::NewDocument(Kind::Document));
         assert!(f.m.settings.documents_dir.join("Untitled document 2.md").is_file());
-        assert_eq!(f.m.tabs.len(), 3);
-        assert_eq!(f.m.active_tab, Some(2));
+        assert_eq!(f.m.tabs.len(), 4);
+        assert_eq!(f.m.active_tab, Some(3));
         let rows = f.m.recent_file_rows(now(), 20);
-        assert_eq!(rows.len(), 3);
+        assert_eq!(rows.len(), 4);
         assert_eq!(rows[0].ext, ".md");
+        let sheet = std::fs::read_to_string(f.m.settings.documents_dir.join("Untitled spreadsheet.md")).unwrap_or_default();
+        assert!(sheet.contains("type: spreadsheet") && sheet.contains("| A |") && !sheet.contains("{{"));
         assert!(f.m.notice.is_none());
     }
 
@@ -1958,6 +1966,12 @@ mod tests {
         f.m.set_templates_kind(Kind::Presentation);
         assert_eq!(f.m.templates.page, 0);
         assert_eq!(f.m.template_view().total, 8);
+        f.m.set_templates_kind(Kind::Spreadsheet);
+        let v = f.m.template_view();
+        assert_eq!((v.total, v.items.len(), v.pages), (9, 9, 1));
+        f.m.set_templates_query("budget".into());
+        assert_eq!(f.m.template_view().items.first().map(|t| t.id), Some("budget"));
+        f.m.set_templates_query(String::new());
         f.m.set_templates_query("zzz".into());
         let v = f.m.template_view();
         assert_eq!((v.total, v.pages, v.items.len()), (0, 1, 0));

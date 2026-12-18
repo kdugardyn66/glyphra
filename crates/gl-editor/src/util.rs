@@ -212,10 +212,13 @@ pub fn path_to_uri(p: &Path) -> String {
 /// Normalises a path for use as a map key (absolute, canonical when possible).
 pub fn norm_path(p: &Path) -> PathBuf {
     std::fs::canonicalize(p).unwrap_or_else(|_| {
-        if p.is_absolute() {
-            p.to_path_buf()
-        } else {
-            std::env::current_dir().map(|d| d.join(p)).unwrap_or_else(|_| p.to_path_buf())
+        let abs =
+            if p.is_absolute() { p.to_path_buf() } else { std::env::current_dir().map(|d| d.join(p)).unwrap_or_else(|_| p.to_path_buf()) };
+        // a file that is not there yet gets the same name as it will have once it is (links such
+        // as /var -> /private/var on macOS, short names on Windows): the folder is resolved
+        match (abs.parent().and_then(|d| std::fs::canonicalize(d).ok()), abs.file_name()) {
+            (Some(dir), Some(name)) => dir.join(name),
+            _ => abs,
         }
     })
 }

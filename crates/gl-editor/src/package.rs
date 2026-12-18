@@ -790,7 +790,8 @@ mod tests {
         std::fs::create_dir_all(stage.join("picture")).unwrap();
         std::fs::write(stage.join("picture/logo.png"), [1u8]).unwrap();
         let t = instantiate_text("![l](picture/logo.png) ![m](picture/none.png)", &stage);
-        assert!(t.contains(&format!("![l]({}/picture/logo.png)", stage.display())), "{t}");
+        // the file that is there gets its full path (with / on every system); the missing one stays
+        assert!(t.contains("![l](") && t.contains("/picture/logo.png)") && !t.contains("![l](picture/"), "{t}");
         assert!(t.contains("![m](picture/none.png)"));
         let _ = std::fs::remove_dir_all(&stage);
     }

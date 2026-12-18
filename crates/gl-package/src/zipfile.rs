@@ -217,6 +217,21 @@ pub fn comment_of(package: &Path) -> Option<String> {
 }
 
 /// Like [`pack`], with a short note in the zip (the templates that come with the app carry one).
+/// Moves the new file over the old one. Windows may say "access denied" for a moment while a virus
+/// scanner or the indexer still has the new file open: wait and try again.
+fn rename_with_retry(from: &Path, to: &Path) -> io::Result<()> {
+    let mut tries = 0u64;
+    loop {
+        match std::fs::rename(from, to) {
+            Err(e) if tries < 10 && e.kind() == io::ErrorKind::PermissionDenied => {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(30 * tries));
+            }
+            r => return r,
+        }
+    }
+}
+
 pub fn pack_with(dir: &Path, md_name: &str, text: &str, dest: &Path, comment: Option<&str>) -> io::Result<()> {
     let parent = dest.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     std::fs::create_dir_all(parent)?;
@@ -245,7 +260,7 @@ pub fn pack_with(dir: &Path, md_name: &str, text: &str, dest: &Path, comment: Op
         zip.finish().map_err(zerr)?.sync_all()?;
         Ok(())
     })();
-    match written.and_then(|()| std::fs::rename(&tmp, dest)) {
+    match written.and_then(|()| rename_with_retry(&tmp, dest)) {
         Ok(()) => Ok(()),
         Err(e) => {
             let _ = std::fs::remove_file(&tmp);

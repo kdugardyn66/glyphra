@@ -199,8 +199,8 @@ mod tests {
     }
     #[test]
     fn prefs_roundtrip() {
-        let dir = std::env::temp_dir().join(format!("mdcraft-prefs-test-{}", std::process::id()));
-        std::env::set_var("MDCRAFT_CONFIG_DIR", &dir);
+        crate::util::test_config_dir();
+        let dir = crate::util::config_dir();
         let v = update(&json!({"ui": {"author": "Ada"}, "render": {"math": "mathjax"}})).unwrap();
         assert_eq!(v["ui"]["author"], "Ada");
         assert_eq!(author(), "Ada");
@@ -213,6 +213,6 @@ mod tests {
         assert_eq!(recent()[0]["name"], "doc.md");
         remove_recent(Some(&f.to_string_lossy()));
         assert!(recent().is_empty());
-        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_file(&f);
     }
 }

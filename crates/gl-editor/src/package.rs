@@ -766,6 +766,7 @@ mod tests {
 
     #[test]
     fn save_copies_outside_files_into_the_package() {
+        crate::util::test_config_dir();
         let t = std::env::temp_dir().join(format!("glyphra-pkg-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&t);
         std::fs::create_dir_all(t.join("src")).unwrap();
@@ -799,6 +800,7 @@ mod tests {
 
     #[test]
     fn template_files_are_shown_before_the_document_is_saved() {
+        crate::util::test_config_dir();
         let stage = std::env::temp_dir().join("glyphra-stage-test");
         let _ = std::fs::remove_dir_all(&stage);
         std::fs::create_dir_all(stage.join("picture")).unwrap();
@@ -812,6 +814,7 @@ mod tests {
 
     #[test]
     fn closing_removes_the_copies_that_hold_nothing() {
+        crate::util::test_config_dir();
         let t = std::env::temp_dir().join(format!("glyphra-forget-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&t);
         let docs = t.join("Glyphra");
@@ -835,6 +838,7 @@ mod tests {
 
     #[test]
     fn recovery_copies() {
+        crate::util::test_config_dir();
         let t = std::env::temp_dir().join(format!("glyphra-rec-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&t);
         let docs = t.join("Glyphra");

@@ -37,6 +37,13 @@ pub fn set_config_dir(dir: PathBuf) {
     let _ = CONFIG_DIR.set(dir);
 }
 
+/// For tests: one settings folder for the whole test program. (A test that changes the folder
+/// while another one runs would move the work folders of that one away.)
+#[cfg(test)]
+pub fn test_config_dir() {
+    set_config_dir(std::env::temp_dir().join(format!("glyphra-test-config-{}", std::process::id())));
+}
+
 static TEMPLATE_DIRS: std::sync::RwLock<Option<(PathBuf, PathBuf)>> = std::sync::RwLock::new(None);
 
 /// Where templates are kept: the user's own folder and the folder for everyone on this computer

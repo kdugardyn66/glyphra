@@ -32,32 +32,34 @@
         <!-- the six file types of Glyphra (renamed zip files) open in Glyphra -->
         <Component Id="FileTypes" Guid="*">
           <RegistryValue Root="HKLM" Key="Software\Glyphra" Name="FileTypes" Type="integer" Value="1" KeyPath="yes" />
-          <ProgId Id="Glyphra.mdd" Description="Glyphra Markdown document" Icon="AppIcon">
+          <!-- a ProgId takes its icon from a file that is installed (not from the Icon table) -->
+          <File Id="FileIcon" Source="$(var.Icon)" Name="Glyphra.ico" />
+          <ProgId Id="Glyphra.mdd" Description="Glyphra Markdown document" Icon="FileIcon">
             <Extension Id="mdd" ContentType="application/x-glyphra-mdd">
               <Verb Id="open" Command="Open" TargetFile="GlyphraExe" Argument="&quot;%1&quot;" />
             </Extension>
           </ProgId>
-          <ProgId Id="Glyphra.mtd" Description="Glyphra Markdown document template" Icon="AppIcon">
+          <ProgId Id="Glyphra.mtd" Description="Glyphra Markdown document template" Icon="FileIcon">
             <Extension Id="mtd" ContentType="application/x-glyphra-mtd">
               <Verb Id="open" Command="Open" TargetFile="GlyphraExe" Argument="&quot;%1&quot;" />
             </Extension>
           </ProgId>
-          <ProgId Id="Glyphra.mds" Description="Glyphra Markdown spreadsheet" Icon="AppIcon">
+          <ProgId Id="Glyphra.mds" Description="Glyphra Markdown spreadsheet" Icon="FileIcon">
             <Extension Id="mds" ContentType="application/x-glyphra-mds">
               <Verb Id="open" Command="Open" TargetFile="GlyphraExe" Argument="&quot;%1&quot;" />
             </Extension>
           </ProgId>
-          <ProgId Id="Glyphra.mts" Description="Glyphra Markdown spreadsheet template" Icon="AppIcon">
+          <ProgId Id="Glyphra.mts" Description="Glyphra Markdown spreadsheet template" Icon="FileIcon">
             <Extension Id="mts" ContentType="application/x-glyphra-mts">
               <Verb Id="open" Command="Open" TargetFile="GlyphraExe" Argument="&quot;%1&quot;" />
             </Extension>
           </ProgId>
-          <ProgId Id="Glyphra.mdp" Description="Glyphra Markdown presentation" Icon="AppIcon">
+          <ProgId Id="Glyphra.mdp" Description="Glyphra Markdown presentation" Icon="FileIcon">
             <Extension Id="mdp" ContentType="application/x-glyphra-mdp">
               <Verb Id="open" Command="Open" TargetFile="GlyphraExe" Argument="&quot;%1&quot;" />
             </Extension>
           </ProgId>
-          <ProgId Id="Glyphra.mtp" Description="Glyphra Markdown presentation template" Icon="AppIcon">
+          <ProgId Id="Glyphra.mtp" Description="Glyphra Markdown presentation template" Icon="FileIcon">
             <Extension Id="mtp" ContentType="application/x-glyphra-mtp">
               <Verb Id="open" Command="Open" TargetFile="GlyphraExe" Argument="&quot;%1&quot;" />
             </Extension>

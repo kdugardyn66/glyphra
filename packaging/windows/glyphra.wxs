@@ -29,11 +29,13 @@
                       WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" Advertise="yes" />
           </File>
         </Component>
+        <!-- a ProgId takes its icon from a file that is installed (not from the Icon table) -->
+        <Component Id="FileIconComponent" Guid="*">
+          <File Id="FileIcon" Source="$(var.Icon)" Name="Glyphra.ico" KeyPath="yes" />
+        </Component>
         <!-- the six file types of Glyphra (renamed zip files) open in Glyphra -->
         <Component Id="FileTypes" Guid="*">
           <RegistryValue Root="HKLM" Key="Software\Glyphra" Name="FileTypes" Type="integer" Value="1" KeyPath="yes" />
-          <!-- a ProgId takes its icon from a file that is installed (not from the Icon table) -->
-          <File Id="FileIcon" Source="$(var.Icon)" Name="Glyphra.ico" />
           <ProgId Id="Glyphra.mdd" Description="Glyphra Markdown document" Icon="FileIcon">
             <Extension Id="mdd" ContentType="application/x-glyphra-mdd">
               <Verb Id="open" Command="Open" TargetFile="GlyphraExe" Argument="&quot;%1&quot;" />
@@ -78,6 +80,7 @@
 
     <Feature Id="Main" Title="Glyphra">
       <ComponentRef Id="MainExecutable" />
+      <ComponentRef Id="FileIconComponent" />
       <ComponentRef Id="FileTypes" />
     </Feature>
 

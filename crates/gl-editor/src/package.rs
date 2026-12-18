@@ -89,7 +89,21 @@ pub fn open(p: &Path, unpack: bool) -> Result<String, String> {
     }
     let work = work_dir(p);
     let _ = std::fs::remove_dir_all(&work);
-    gp::unpack(p, &work).map(|o| o.text).map_err(|e| format!("cannot open {}: {e}", p.display()))
+    // Windows lets a folder that was just removed (or a file that a virus scanner is looking at)
+    // be "not found" or "denied" for a moment: try again a few times before giving up
+    let mut tries = 0;
+    loop {
+        match gp::unpack(p, &work) {
+            Ok(o) => return Ok(o.text),
+            Err(e)
+                if tries < 8 && p.is_file() && matches!(e.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied) =>
+            {
+                tries += 1;
+                std::thread::sleep(std::time::Duration::from_millis(40 * tries));
+            }
+            Err(e) => return Err(format!("cannot open {}: {e} (work folder {})", p.display(), work.display())),
+        }
+    }
 }
 
 /// Saves `text` as the package `target`. `from` is the file the document was last saved as (or

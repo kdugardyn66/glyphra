@@ -208,7 +208,7 @@ fn family_name(t: &[u8]) -> Option<String> {
         let Some(raw) = t.get(strings + off..strings + off + len) else { continue };
         let text = match platform {
             0 | 3 if encoding <= 10 => {
-                let units: Vec<u16> = raw.chunks_exact(2).map(|c| u16::from_be_bytes([c[0], c[1]])).collect();
+                let units: Vec<u16> = raw.as_chunks::<2>().0.iter().map(|c| u16::from_be_bytes(*c)).collect();
                 String::from_utf16_lossy(&units)
             }
             1 if encoding == 0 => raw.iter().map(|&b| if b < 128 { b as char } else { '?' }).collect(),

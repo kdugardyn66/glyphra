@@ -58,6 +58,8 @@ pub fn on_shared_templates_changed(f: fn()) {
 /// A file was saved in the shared templates folder: every user may change it, and the list of
 /// standard templates is read again.
 pub fn shared_template_saved(p: &Path) {
+    #[cfg(not(unix))]
+    let _ = p;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

@@ -60,7 +60,9 @@ fn packages_work_through_the_editor_server() {
 
     // first save of a new document: Save As a package; outside files are copied in
     let target = root.join("Report.mdd");
-    let text = format!("# Report\n\n![logo]({}/elsewhere/logo.png)\n\n[notes]({}/elsewhere/notes.pdf)\n", root.display(), root.display());
+    // a link in Markdown: forward slashes, and no \\?\ prefix (which `canonicalize` gives on Windows)
+    let link_root = p(&root).trim_start_matches(r"\\?\").replace('\\', "/");
+    let text = format!("# Report\n\n![logo]({link_root}/elsewhere/logo.png)\n\n[notes]({link_root}/elsewhere/notes.pdf)\n");
     let saved =
         s.post("/api/file/save", json!({"path": p(&target), "text": text, "from": p(&docs.join("Untitled Document 01.mdd"))})).unwrap();
     assert_eq!(saved["ok"], true);

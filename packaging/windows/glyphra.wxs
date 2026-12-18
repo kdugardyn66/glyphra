@@ -29,12 +29,54 @@
                       WorkingDirectory="INSTALLFOLDER" Icon="AppIcon" Advertise="yes" />
           </File>
         </Component>
+        <!-- the six file types of Glyphra (renamed zip files) open in Glyphra -->
+        <Component Id="FileTypes" Guid="*">
+          <RegistryValue Root="HKLM" Key="Software\Glyphra" Name="FileTypes" Type="integer" Value="1" KeyPath="yes" />
+          <ProgId Id="Glyphra.mdd" Description="Glyphra Markdown document" Icon="AppIcon">
+            <Extension Id="mdd" ContentType="application/x-glyphra-mdd">
+              <Verb Id="open" Command="Open" TargetFile="GlyphraExe" Argument="&quot;%1&quot;" />
+            </Extension>
+          </ProgId>
+          <ProgId Id="Glyphra.mtd" Description="Glyphra Markdown document template" Icon="AppIcon">
+            <Extension Id="mtd" ContentType="application/x-glyphra-mtd">
+              <Verb Id="open" Command="Open" TargetFile="GlyphraExe" Argument="&quot;%1&quot;" />
+            </Extension>
+          </ProgId>
+          <ProgId Id="Glyphra.mds" Description="Glyphra Markdown spreadsheet" Icon="AppIcon">
+            <Extension Id="mds" ContentType="application/x-glyphra-mds">
+              <Verb Id="open" Command="Open" TargetFile="GlyphraExe" Argument="&quot;%1&quot;" />
+            </Extension>
+          </ProgId>
+          <ProgId Id="Glyphra.mts" Description="Glyphra Markdown spreadsheet template" Icon="AppIcon">
+            <Extension Id="mts" ContentType="application/x-glyphra-mts">
+              <Verb Id="open" Command="Open" TargetFile="GlyphraExe" Argument="&quot;%1&quot;" />
+            </Extension>
+          </ProgId>
+          <ProgId Id="Glyphra.mdp" Description="Glyphra Markdown presentation" Icon="AppIcon">
+            <Extension Id="mdp" ContentType="application/x-glyphra-mdp">
+              <Verb Id="open" Command="Open" TargetFile="GlyphraExe" Argument="&quot;%1&quot;" />
+            </Extension>
+          </ProgId>
+          <ProgId Id="Glyphra.mtp" Description="Glyphra Markdown presentation template" Icon="AppIcon">
+            <Extension Id="mtp" ContentType="application/x-glyphra-mtp">
+              <Verb Id="open" Command="Open" TargetFile="GlyphraExe" Argument="&quot;%1&quot;" />
+            </Extension>
+          </ProgId>
+        </Component>
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
 
+    <!-- the templates that come with Glyphra, for everyone: %PUBLIC%\Glyphra\Templates\en-US (C:\Users\Public, shared by all users) -->
+    <CustomAction Id="InstallTemplates" Directory="INSTALLFOLDER" ExeCommand="&quot;[INSTALLFOLDER]Glyphra.exe&quot; --install-templates"
+                  Execute="deferred" Impersonate="no" Return="ignore" />
+    <InstallExecuteSequence>
+      <Custom Action="InstallTemplates" After="InstallFiles" Condition="NOT REMOVE" />
+    </InstallExecuteSequence>
+
     <Feature Id="Main" Title="Glyphra">
       <ComponentRef Id="MainExecutable" />
+      <ComponentRef Id="FileTypes" />
     </Feature>
 
     <ui:WixUI Id="WixUI_Minimal" />

@@ -1,43 +1,17 @@
-//! Open: recent folders and a Browse button.
+//! Open: the Open file dialog, embedded in the page. Choosing a file opens it.
 
-use crate::icons::Icon;
-use crate::shell::run;
 use dioxus::prelude::*;
-use gl_core::{AppModel, Command, t};
-use gl_store::now;
 
 #[component]
 pub fn OpenPage() -> Element {
-    let model = use_context::<Signal<AppModel>>();
-    let rows = model.read().recent_folder_rows(now());
+    let url = crate::editor::open_frame();
     rsx! {
-        div { class: "page open",
-            h1 { {t("Recent folders")} }
-            div { class: "table",
-                div { class: "thead",
-                    span { class: "c-name", {t("Name")} }
-                    span { class: "c-loc wide", {t("Location")} }
-                }
-                if rows.is_empty() {
-                    div { class: "empty", {t("No recent folders yet. Press Browse to open a file.")} }
-                }
-                for row in rows {
-                    {
-                        let path = row.path.clone();
-                        rsx! {
-                            button { key: "{row.path.display()}", class: "trow", title: "{row.path.display()}", onclick: move |_| run(model, Command::OpenDialog(Some(path.clone()))),
-                                span { class: "c-name",
-                                    span { class: "folder-ico", Icon { name: "folder", size: 22 } }
-                                    span { class: "stem", "{row.stem}" }
-                                }
-                                span { class: "c-loc wide", "{row.location}" }
-                            }
-                        }
-                    }
-                }
-            }
-            div { class: "page-foot",
-                button { class: "btn primary", onclick: move |_| run(model, Command::OpenDialog(None)), {t("Browse")} }
+        div { class: "page open-embedded",
+            match url {
+                Ok((id, u)) => rsx! {
+                    iframe { class: "open-frame", "data-tab": "{id}", key: "{u}", src: "{u}" }
+                },
+                Err(e) => rsx! { p { class: "hint", "{e}" } },
             }
         }
     }

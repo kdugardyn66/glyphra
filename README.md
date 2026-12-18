@@ -3,19 +3,30 @@
 Markdown documents and presentations in one workspace, with AI and team
 collaboration. Rust and Dioxus; macOS, Linux and Windows.
 
-**Version 0.1.3** — the start screen and the left menu bar:
+**Version 0.2.4** — Open file: Tabbed (a Glyphra tab plus one tab per document, menu hidden on document tabs) or Windowed (each document in its own window without tabs).
 
-- **Home**: Create new (Document, Presentation) and your recent files
+**Version 0.2.1** — Glyphra's own file types, on top of 0.2.0 (the editor of MdCraft in every tab, and the AI Chat topics):
+
+- **File types**: `.mdd` (document), `.mds` (spreadsheet), `.mdp` (presentation) and the templates `.mtd`, `.mts`, `.mtp` are renamed zip files: the Markdown file plus the folders `picture/`, `media/` and `other/`. Saving copies pictures, media and linked files into the package. A new document has no file until the first Save, which acts as Save As (a package, a template, or a plain `.md`). Templates go to a folder per language: yours, or (checkbox *System*) the one for all users; the templates that come with the app are installed there. Unsaved work is kept as a hidden recovery copy (`.Untitled Document 01.mdd` in `~/Documents/Glyphra`, or `.name.mdd` next to the document). Older MdCraft `.mdd` and `.mds` slide files still open and are saved as the new types
+
+Version 0.2.0:
+
+- **Editor**: every document opens in a tab with MdCraft's editor: ribbon (Home, Insert, Design, Slides, Review, View, Table), Markdown source with live preview, File view (templates, My templates, Save As .mdd/.mds/.mdp, templates or .md, export HTML/PDF, print), diagrams (Mermaid, Graphviz, PlantUML), charts, maths, code chunks, slide show (F5), comments and spell check. One engine per tab, in this program; nothing is sent anywhere. MdCraft's own command line, MCP server and agent bridge are **not** part of Glyphra
+- **AI Chat topics** in three groups, shown in the chat window: Text (10), Spreadsheet (9), Slides (10). The group follows the open document; answers can be put into the document with **Insert** or **Replace document**
+
+The start screen and the left menu bar:
+
+- **Home**: Create new (Text, Sheet, Slides) and your recent files
 - **Open**: recent folders and Browse
-- **Templates**: 19 Markdown templates in two tabs (Documents, Presentations), with search, Category / Purpose / Language filters and live thumbnails
+- **Templates**: Markdown templates in three tabs (Documents, Spreadsheets, Presentations), with search, Category / Purpose / Language filters and live thumbnails
 - **Settings › AI Models**: 19 providers by region (Europe, Asia-Pacific, North America, local) with 55 models, ported from Glyphra; custom providers pick an API and region
 - **AI Tools**: the catalogue of planned tools (they arrive in a later version)
 - **Collaboration**: placeholder for the server part
 - **AI Chat**: the right-hand panel, toggled from the menu bar. Ask the model you connected; the prompt buttons, History, attachments and the AI Tools run in it
 - **Settings**: General (applied with *Apply*; Appearance (System, Light or Dark), a light theme (Modern Light, Solarized Light, Light+) and a dark theme (Modern Dark, Solarized Dark, Dark+); default System with Modern Light and Modern Dark), AI Models (providers, API keys encrypted (AES-256-GCM) inside the settings file), Model Assignment, MCP Servers (validated JSON editor)
 
-Opening a document shows a read-only preview in a tab; the editor arrives in 0.2.0. See
-[docs/consolidation.md](docs/consolidation.md) for the roadmap and for what came from mdCraft,
+The editor is MdCraft's, by the same author, taken in without its CLI, MCP and agent parts; its notices are in
+[docs/mdcraft/](docs/mdcraft/). See [docs/consolidation.md](docs/consolidation.md) for the roadmap and for what came from mdCraft,
 Glyphra 0.2 and ONLYOFFICE's layout.
 
 ## Run
@@ -30,7 +41,7 @@ folder (`GLYPHRA_CONFIG_DIR` overrides it); new documents go to `~/Documents/Gly
 ## Build packages
 
 ```
-./build.sh                 # on macOS: Glyphra.app and Glyphra-0.1.3-macos-<arch>.dmg in dist/
+./build.sh                 # on macOS: Glyphra.app and Glyphra-0.2.0-macos-<arch>.dmg in dist/
 ./build.sh --universal     # Apple silicon + Intel in one binary
 ./build.sh --no-dmg        # the .app only
 ./build.sh --run           # build and open the app
@@ -51,7 +62,8 @@ and notarize for distribution. `./build.sh --help` lists every option. The windo
 
 | Path | What |
 |---|---|
-| `crates/gl-core` | Model, commands, menu bar as data, Markdown preview, AI providers (no UI) |
+| `crates/gl-core` | Model, commands, menu bar as data, AI providers, chat topics (no UI) |
+| `crates/gl-editor` | The editor engine (from MdCraft, formerly `mdcraft-core`): renderer, local server (127.0.0.1, per tab) and the editor interface (`web/`); bundle sources in `tools/editor-bundle` |
 | `crates/gl-store` | Settings, recent files, atomic writes, encrypted API keys |
 | `crates/gl-templates` | The Markdown templates |
 | `crates/gl-ui` | Dioxus components and `glyphra.css` |
@@ -126,6 +138,6 @@ A spreadsheet is a Markdown file: `type: spreadsheet` in the front matter, and e
 Messages go to the chat model chosen in the panel, over the provider's own API: OpenAI-style chat completions (OpenAI, Ollama and the other compatible providers), Anthropic Messages and Google Gemini. DeepL and BFL cannot chat. The request code is in `crates/gl-core/src/chat.rs`.
 
 - **What is sent**: your message, the earlier messages of that conversation (the last 30) and, as context, the document you are looking at plus any files you attached with **+**. Switch the document off with the ✕ on its pill. Nothing else leaves your computer, and only when you send.
-- **Prompt buttons and AI Tools** are ready-made prompts: they need an open document or an attached file (Compare Documents needs two) and say so when missing. *Convert to Book* arrives later.
+- **Topics and AI Tools** are ready-made prompts: they need an open document or an attached file (Compare Documents needs two) and say so when missing. The chat reads the text as it is in the editor, unsaved edits included. *Convert to Book* arrives later.
 - **History** is kept in `chats.json` in the config folder (50 chats, 200 messages each); delete one chat or all of them from the History menu.
 - Answers arrive as a whole (no streaming); a long answer can take up to three minutes before a timeout is reported, with **Try again**.

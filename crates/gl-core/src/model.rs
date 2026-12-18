@@ -7,7 +7,7 @@ use gl_store::secrets::{self, Vault};
 use gl_store::settings::DEFAULT_MCP_CONFIG;
 use gl_store::{
     Appearance, CustomProvider, Library, ModelProfile, OpenIn, Settings, SpellingDetection, Store, ThemeFamily, atomic_write,
-    mcp_server_names, now, unique_path, validate_mcp,
+    mcp_server_names, now, validate_mcp,
 };
 use gl_templates::{self as tpl, Filter, Kind, Template};
 use std::path::{Path, PathBuf};
@@ -35,8 +35,8 @@ pub fn templates_that_fit(width: f32, height: f32) -> usize {
     let rows = (((height - PAGER + ROW_GAP) / row).floor().max(1.0)) as usize;
     columns * rows
 }
-/// Files this app opens in version 0.1.3 (the editor comes in 0.2.0).
-pub const OPENABLE: [&str; 3] = ["md", "markdown", "txt"];
+
+pub use crate::files::OPENABLE;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
@@ -53,27 +53,111 @@ pub enum Page {
 pub enum SettingsSection {
     General,
     Region,
+    DefaultFolders,
     AiModels,
     ModelAssignment,
     McpServers,
+    MdCode,
+    MdFonts,
+    MdEditor,
+    MdPreview,
+}
+
+/// A group of pages in the list of Settings (a heading above them), or none for the first ones.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsGroup {
+    None,
+    Ai,
+    Markdown,
+}
+
+impl SettingsGroup {
+    pub fn label(self) -> &'static str {
+        match self {
+            SettingsGroup::None => "",
+            SettingsGroup::Ai => tx("AI"),
+            SettingsGroup::Markdown => tx("Markdown"),
+        }
+    }
 }
 
 impl SettingsSection {
-    pub const ALL: [SettingsSection; 5] = [
+    pub const ALL: [SettingsSection; 10] = [
         SettingsSection::General,
         SettingsSection::Region,
+        SettingsSection::DefaultFolders,
         SettingsSection::AiModels,
         SettingsSection::ModelAssignment,
         SettingsSection::McpServers,
+        SettingsSection::MdCode,
+        SettingsSection::MdFonts,
+        SettingsSection::MdEditor,
+        SettingsSection::MdPreview,
     ];
+    pub fn group(self) -> SettingsGroup {
+        match self {
+            SettingsSection::General | SettingsSection::Region | SettingsSection::DefaultFolders => SettingsGroup::None,
+            SettingsSection::AiModels | SettingsSection::ModelAssignment | SettingsSection::McpServers => SettingsGroup::Ai,
+            _ => SettingsGroup::Markdown,
+        }
+    }
     pub fn label(self) -> &'static str {
         match self {
             SettingsSection::General => tx("General"),
             SettingsSection::Region => tx("Region"),
-            SettingsSection::AiModels => tx("AI Models"),
+            SettingsSection::DefaultFolders => tx("Default Folders"),
+            SettingsSection::AiModels => tx("Models"),
             SettingsSection::ModelAssignment => tx("Model Assignment"),
             SettingsSection::McpServers => tx("MCP Servers"),
+            SettingsSection::MdCode => tx("Code, diagrams and media"),
+            SettingsSection::MdFonts => tx("Fonts"),
+            SettingsSection::MdEditor => tx("Editor"),
+            SettingsSection::MdPreview => tx("Preview"),
         }
+    }
+    /// The page of the editor's options that this section shows (the Markdown pages).
+    pub fn markdown_page(self) -> Option<&'static str> {
+        match self {
+            SettingsSection::MdCode => Some("code"),
+            SettingsSection::MdFonts => Some("fonts"),
+            SettingsSection::MdEditor => Some("editor"),
+            SettingsSection::MdPreview => Some("preview"),
+            _ => None,
+        }
+    }
+}
+
+/// The folders Settings › Default Folders lets the user choose.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DefaultFolder {
+    PersonalDocuments,
+    PersonalTemplates,
+    SharedDocuments,
+    SharedTemplates,
+}
+
+impl DefaultFolder {
+    pub const ALL: [DefaultFolder; 4] = [
+        DefaultFolder::PersonalDocuments,
+        DefaultFolder::PersonalTemplates,
+        DefaultFolder::SharedDocuments,
+        DefaultFolder::SharedTemplates,
+    ];
+    pub fn label(self) -> &'static str {
+        match self {
+            DefaultFolder::PersonalDocuments => tx("Personal Document Folder"),
+            DefaultFolder::PersonalTemplates => tx("Personal Template Folder"),
+            DefaultFolder::SharedDocuments => tx("Shared Document Folder"),
+            DefaultFolder::SharedTemplates => tx("Shared Template Folder"),
+        }
+    }
+}
+
+fn folder_choices(s: &Settings) -> crate::files::FolderChoices {
+    crate::files::FolderChoices {
+        personal_templates: s.personal_templates_dir.clone(),
+        shared_documents: s.shared_documents_dir.clone(),
+        shared_templates: s.shared_templates_dir.clone(),
     }
 }
 
@@ -127,7 +211,7 @@ impl HelpTopic {
             HelpTopic::Settings => tx("Settings"),
             HelpTopic::General => tx("General"),
             HelpTopic::Region => tx("Region"),
-            HelpTopic::AiModels => tx("AI Models"),
+            HelpTopic::AiModels => tx("Models"),
             HelpTopic::ModelAssignment => tx("Model Assignment"),
             HelpTopic::McpServers => tx("MCP Servers"),
         }
@@ -152,11 +236,18 @@ pub enum Command {
     ToggleAiPanel,
     NewDocument(Kind),
     NewFromTemplate(String),
+    /// A new document from a template file (`.mtd .mts .mtp`) of the user or for all users.
+    NewFromTemplateFile(PathBuf),
     /// Show the file dialog, starting in this folder (or the documents folder).
     OpenDialog(Option<PathBuf>),
+    /// Open a file: in a tab, or in a window of its own when Settings say so.
     OpenPath(PathBuf),
+    /// Open a file in a tab of this window, whatever the setting says.
+    OpenPathHere(PathBuf),
     /// Attach the file to AI Chat and show the AI panel (Home: "Open in Chat").
     OpenInChat(PathBuf),
+    /// Run a new-document command in this window, whatever the setting Open file says.
+    CreateHere(Box<Command>),
     /// Take a file off the AI Chat's attachments.
     DetachFromChat(PathBuf),
     /// Send a message in the current chat (a new one when none is open).
@@ -165,6 +256,8 @@ pub enum Command {
     RetryChat,
     /// One of the prompts above the message box (index in `chat::CHIPS`).
     ChatChip(usize),
+    /// Show the topics of this group in the chat window.
+    SetChatGroup(crate::chat::Group),
     /// A tool from the AI Tools catalogue, run in the chat on the current document (by title).
     RunChatTool(String),
     /// The answer to `Effect::Chat`: the text of the answer, or why it failed.
@@ -193,9 +286,29 @@ pub enum Command {
     CleanupRecent,
     /// Home: remove everything from the list.
     ClearRecent,
+    /// The Glyphra tab (with the menu) comes to the front, on the page it was on.
+    ShowGlyphra,
     ActivateTab(usize),
+    /// Close this tab at once, without asking the editor about unsaved changes.
     CloseTab(usize),
     CloseActiveTab,
+    /// Runs a command of the editor (`file.save`, `file.print`, …) in the document in front.
+    EditorCommand(&'static str),
+    /// File › Open: the Open page of the start screen, or the Open screen of the document in front.
+    MenuOpen,
+    /// File › Open Recent…: the Home page of the start screen, or the recent files of the document in front.
+    MenuOpenRecent,
+    /// The close button of a tab: the editor asks about unsaved changes, then `CloseTabById`.
+    AskCloseTab(usize),
+    /// The editor of this tab is done (nothing left to save or the changes were let go).
+    CloseTabById(u64),
+    /// What the editor reports about its document: title, file (None while unsaved) and edits.
+    EditorState {
+        id: u64,
+        title: String,
+        path: Option<PathBuf>,
+        dirty: bool,
+    },
     /// Use this model for AI Chat. The provider must be connected; its key is not asked again.
     UseModel {
         provider: String,
@@ -260,6 +373,10 @@ pub enum Effect {
     OpenFileDialog {
         start: PathBuf,
     },
+    /// Show this file in a new Glyphra window (it opens there with `Command::OpenPathHere`).
+    OpenWindow(PathBuf),
+    /// A window of its own that starts with this command (a new document or a template).
+    OpenWindowWith(Command),
     /// Show this file (or folder) in the file manager.
     Reveal(PathBuf),
     /// Send this request to the model of the chat and answer with `Command::ChatReplied`.
@@ -270,6 +387,13 @@ pub enum Effect {
     /// Ask for a file to attach to the chat; the answer is `Command::AttachToChat`.
     ChooseChatFile {
         start: PathBuf,
+    },
+    /// Ask the editor of this tab to close itself (it asks about unsaved changes first).
+    RequestCloseTab(u64),
+    /// Run this editor command in the page of this tab.
+    EditorCommand {
+        id: u64,
+        command: &'static str,
     },
     Quit,
 }
@@ -286,13 +410,31 @@ pub struct Notice {
     pub text: String,
 }
 
-/// An open document (read-only until the editor arrives).
+/// An open document: a tab with an editor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tab {
+    /// Never reused while the program runs; the editor of the tab is known by it.
+    pub id: u64,
     pub path: PathBuf,
     pub title: String,
+    /// The text when the tab was opened (the editor holds the live text).
     pub content: String,
+    /// The editor reports unsaved changes.
+    pub dirty: bool,
+    /// A new document that has no file yet: the first Save asks where to put it.
+    pub fresh: Option<Fresh>,
 }
+
+/// Where a new document comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Fresh {
+    /// Its text is `Tab::content` (a blank document or one of the app's templates).
+    Text,
+    /// A template file (the editor fills it in and brings its pictures along).
+    Template(PathBuf),
+}
+
+static NEXT_TAB_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// The fields of Settings › General that wait for Apply.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -322,6 +464,15 @@ impl GeneralDraft {
             ai_enabled: s.ai_enabled,
         }
     }
+}
+
+/// A provider that is set up: one API key serves all of its models.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConnectedProvider {
+    pub id: String,
+    pub name: String,
+    pub needs_key: bool,
+    pub has_key: bool,
 }
 
 /// The "Connect new AI Model" form.
@@ -433,10 +584,15 @@ pub struct AppModel {
     pub chat_error: Option<String>,
     /// Send the document you are looking at along with your messages.
     pub chat_use_document: bool,
+    /// The group of topics picked in the chat window; none = the one that fits the document.
+    pub chat_group_choice: Option<crate::chat::Group>,
     /// The panel is wide.
     pub chat_expanded: bool,
     /// `Some(i)`: tab `i` is in front instead of a page.
     pub active_tab: Option<usize>,
+    /// A window that holds one document and nothing else (Open file: Windowed): no Glyphra tab,
+    /// no tab strip, no menu on the left.
+    pub bare: bool,
     pub section: SettingsSection,
     /// The topic showing on the Help page.
     pub help: HelpTopic,
@@ -479,7 +635,9 @@ impl AppModel {
         let vault = Vault::at(store.dir().join(secrets::KEY_FILE));
         let settings = store.load_settings();
         let dir = store.dir().to_path_buf();
+        crate::files::set_folder_choices(folder_choices(&settings));
         crate::i18n::set_language(&settings.language);
+        crate::files::ensure_default_folders();
         let mut library = store.load_library();
         library.prune();
         // The documents folder is where Home starts; make sure it exists and is listed.
@@ -503,8 +661,10 @@ impl AppModel {
             chat_sent_to: Protocol::OpenAiChat,
             chat_error: None,
             chat_use_document: true,
+            chat_group_choice: None,
             chat_expanded: false,
             active_tab: None,
+            bare: false,
             section: SettingsSection::General,
             help: HelpTopic::Glyphra,
             templates: TemplatesState {
@@ -526,6 +686,27 @@ impl AppModel {
 
     // ------------------------------------------------------------------ commands
 
+    /// A new document in this window: empty, from a built-in template or from a template file.
+    fn create_here(&mut self, cmd: Command) {
+        match cmd {
+            Command::NewDocument(kind) => self.new_document(kind),
+            Command::NewFromTemplate(id) => match tpl::get(&id) {
+                Some(t) => self.open_fresh(t.kind, tpl::instantiate(t, &self.vars()), Fresh::Text),
+                None => self.error(tr("Unknown template “{id}”.", &[("id", &id)])),
+            },
+            Command::NewFromTemplateFile(p) => match gl_package::format_of(&p).filter(|f| f.template) {
+                Some(f) => match crate::files::read_text(&p) {
+                    Ok(text) => self.open_fresh(crate::files::kind_of(f.family), text, Fresh::Template(p)),
+                    Err(e) => {
+                        self.error(tr("Could not open “{path}”: {error}", &[("path", &p.display().to_string()), ("error", &e.to_string())]))
+                    }
+                },
+                None => self.error(tr("“{path}” is not a template.", &[("path", &p.display().to_string())])),
+            },
+            _ => {}
+        }
+    }
+
     pub fn dispatch(&mut self, cmd: Command) -> Vec<Effect> {
         match cmd {
             Command::ShowPage(p) => self.show_page(p),
@@ -541,22 +722,38 @@ impl AppModel {
                 self.settings.ai_panel_open = !self.settings.ai_panel_open;
                 self.save_settings();
             }
-            Command::NewDocument(kind) => self.new_document(kind),
-            Command::NewFromTemplate(id) => match tpl::get(&id) {
-                Some(t) => self.create_and_open(t.name, &tpl::instantiate(t, &self.vars())),
-                None => self.error(tr("Unknown template “{id}”.", &[("id", &id)])),
-            },
+            Command::NewDocument(_) | Command::NewFromTemplate(_) | Command::NewFromTemplateFile(_)
+                if self.settings.open_file_in == OpenIn::NewWindow =>
+            {
+                // Open file: In a new window -- a new document gets its own window too
+                return vec![Effect::OpenWindowWith(cmd)];
+            }
+            Command::CreateHere(inner) => self.create_here(*inner),
+            Command::NewDocument(_) | Command::NewFromTemplate(_) | Command::NewFromTemplateFile(_) => self.create_here(cmd),
             Command::OpenDialog(start) => {
                 let start = start.filter(|d| d.is_dir()).unwrap_or_else(|| self.settings.documents_dir.clone());
                 return vec![Effect::OpenFileDialog { start }];
             }
-            Command::OpenPath(p) => self.open_path(&p),
+            Command::OpenPath(p) => {
+                if self.settings.open_file_in == OpenIn::NewWindow && !self.tabs.iter().any(|t| t.path == p) {
+                    let ext = p.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+                    // a file that cannot be opened is reported here, not in an empty new window
+                    if OPENABLE.contains(&ext.as_str()) && p.is_file() {
+                        self.library.touch_file(&p, now());
+                        self.save_library();
+                        return vec![Effect::OpenWindow(p)];
+                    }
+                }
+                self.open_path(&p)
+            }
+            Command::OpenPathHere(p) => self.open_path(&p),
             Command::OpenInChat(p) => self.attach_to_chat(p),
             Command::DetachFromChat(p) => self.chat_files.retain(|f| *f != p),
             Command::AttachToChat(p) => self.attach_to_chat(p),
             Command::ChooseChatFile => return vec![Effect::ChooseChatFile { start: self.settings.documents_dir.clone() }],
             Command::SendChat(text) => return self.send_chat(&text, None),
             Command::RetryChat => return self.retry_chat(),
+            Command::SetChatGroup(g) => self.chat_group_choice = Some(g),
             Command::ChatChip(i) => {
                 if let Some(chip) = crate::chat::CHIPS.get(i) {
                     let shown = t(chip.label);
@@ -635,25 +832,73 @@ impl AppModel {
                 self.library.clear_files();
                 self.save_library();
             }
+            Command::ShowGlyphra => self.active_tab = None,
             Command::ActivateTab(i) => {
                 if i < self.tabs.len() {
                     self.active_tab = Some(i);
+                    self.chat_group_choice = None;
                 }
             }
             Command::CloseTab(i) => self.close_tab(i),
+            Command::AskCloseTab(i) => {
+                if let Some(t) = self.tabs.get(i) {
+                    return vec![Effect::RequestCloseTab(t.id)];
+                }
+            }
+            Command::CloseTabById(id) => {
+                if let Some(i) = self.tabs.iter().position(|t| t.id == id) {
+                    self.close_tab(i);
+                }
+            }
+            Command::EditorState { id, title, path, dirty } => {
+                if let Some(t) = self.tabs.iter_mut().find(|t| t.id == id) {
+                    if !title.is_empty() {
+                        t.title = title;
+                    }
+                    let mut saved_as = None;
+                    if let Some(p) = path.filter(|p| *p != t.path) {
+                        if p.is_file() {
+                            saved_as = Some(p.clone());
+                            t.fresh = None;
+                        }
+                        t.path = p;
+                    }
+                    t.dirty = dirty;
+                    // a document that now has a file (Save, Save As) is one of the recent files
+                    if let Some(p) = saved_as {
+                        self.library.touch_file(&p, now());
+                        self.save_library();
+                    }
+                }
+            }
             Command::UseModel { provider, model } => self.use_model(&provider, &model),
             Command::StepModel(step) => self.step_model(step),
             Command::FetchModels(p) => return self.fetch_models(p, false),
             Command::ReloadModels(p) => return self.fetch_models(Some(p), true),
             Command::ModelsFetched { provider, result } => self.models_fetched(&provider, result),
             Command::CloseActiveTab => {
-                if let Some(i) = self.active_tab {
-                    self.close_tab(i);
+                if let Some(t) = self.active_tab.and_then(|i| self.tabs.get(i)) {
+                    return vec![Effect::RequestCloseTab(t.id)];
+                }
+            }
+            Command::MenuOpen => return self.menu_open("file.open", Page::Open),
+            Command::MenuOpenRecent => return self.menu_open("file.recent", Page::Home),
+            Command::EditorCommand(cmd) => {
+                if let Some(t) = self.active_tab.and_then(|i| self.tabs.get(i)) {
+                    return vec![Effect::EditorCommand { id: t.id, command: cmd }];
                 }
             }
             Command::Quit => return vec![Effect::Quit],
         }
         Vec::new()
+    }
+
+    /// A File menu item that is a screen: the document in front shows it, else the start screen does.
+    fn menu_open(&mut self, editor_command: &'static str, page: Page) -> Vec<Effect> {
+        match self.active_tab.and_then(|i| self.tabs.get(i)) {
+            Some(t) => vec![Effect::EditorCommand { id: t.id, command: editor_command }],
+            None => self.dispatch(Command::ShowPage(page)),
+        }
     }
 
     fn show_page(&mut self, p: Page) {
@@ -896,23 +1141,72 @@ impl AppModel {
 
     fn new_document(&mut self, kind: Kind) {
         let vars = self.vars();
-        let (base, text) = match kind {
-            Kind::Document => ("Untitled document", blank_text(Kind::Document, &vars)),
-            Kind::Presentation => ("Untitled presentation", blank_text(Kind::Presentation, &vars)),
-            Kind::Spreadsheet => ("Untitled spreadsheet", blank_text(Kind::Spreadsheet, &vars)),
-        };
-        self.create_and_open(base, &text);
+        let text = blank_text(kind, &vars);
+        self.open_fresh(kind, text, Fresh::Text);
     }
 
-    fn create_and_open(&mut self, base: &str, text: &str) {
-        let dir = self.settings.documents_dir.clone();
-        let path = unique_path(&dir, base, "md");
-        match atomic_write(&path, text.as_bytes()) {
-            Ok(()) => self.open_path(&path),
-            Err(e) => {
-                self.error(tr("Could not create “{path}”: {error}", &[("path", &path.display().to_string()), ("error", &e.to_string())]))
-            }
+    /// “Untitled Document 01.mdd”: the next number (01 to 99) that no open tab of this window,
+    /// no file and no recovery copy has. The count is shared by all windows of the program and
+    /// goes on after each new document, so two windows never give the same name; after 99 it
+    /// starts again at the first free number.
+    fn untitled_title(&self, kind: Kind) -> String {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static LAST: [AtomicU32; 3] = [AtomicU32::new(0), AtomicU32::new(0), AtomicU32::new(0)];
+        let family = crate::files::family_of(kind);
+        let slot = &LAST[family as usize % 3];
+        let dir = &self.settings.documents_dir;
+        let title = |n: u32| format!("{} {n:02}.{}", family.untitled(), family.ext(false));
+        let free = |t: &String| !self.tabs.iter().any(|x| x.title == *t) && !dir.join(t).exists() && !dir.join(format!(".{t}")).exists();
+        let last = slot.load(Ordering::Relaxed);
+        let n = (1..=99).map(|i| (last + i - 1) % 99 + 1).find(|n| free(&title(*n))).unwrap_or(99);
+        slot.store(n, Ordering::Relaxed);
+        title(n)
+    }
+
+    /// A new document in a tab. It has no file: the first Save asks where to put it (and in
+    /// which type: a package, a template, or a plain `.md`).
+    fn open_fresh(&mut self, kind: Kind, text: String, fresh: Fresh) {
+        let title = self.untitled_title(kind);
+        let id = NEXT_TAB_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path = self.settings.documents_dir.join(&title);
+        self.tabs.push(Tab { id, path, title, content: text, dirty: false, fresh: Some(fresh) });
+        self.active_tab = Some(self.tabs.len() - 1);
+        self.chat_group_choice = None;
+    }
+
+    /// The template files of this kind (of the user, then for all users) that match the search,
+    /// each with the HTML of its thumbnail.
+    pub fn file_template_cards(&self, kind: Kind) -> Vec<(crate::files::FileTemplate, String)> {
+        self.personal_template_cards(Some(kind))
+    }
+
+    /// The template files of this kind (all kinds for `None`) that match the search. They have no
+    /// category, purpose or language, so those filters hide them.
+    pub fn personal_template_cards(&self, kind: Option<Kind>) -> Vec<(crate::files::FileTemplate, String)> {
+        self.template_cards_of(kind, crate::files::file_templates())
+    }
+
+    /// The same for the templates of all users (Shared templates).
+    pub fn shared_template_cards(&self, kind: Option<Kind>) -> Vec<(crate::files::FileTemplate, String)> {
+        self.template_cards_of(kind, crate::files::shared_file_templates())
+    }
+
+    fn template_cards_of(&self, kind: Option<Kind>, files: Vec<crate::files::FileTemplate>) -> Vec<(crate::files::FileTemplate, String)> {
+        let f = &self.templates.filter;
+        if !f.category.is_empty() || !f.purpose.is_empty() || !f.language.is_empty() {
+            return Vec::new();
         }
+        let query = f.query.trim().to_lowercase();
+        let vars = self.vars();
+        files
+            .into_iter()
+            .filter(|t| kind.is_none_or(|k| t.kind == k) && (query.is_empty() || t.name.to_lowercase().contains(&query)))
+            .map(|t| {
+                let text = crate::files::read_text(&t.path).map(|x| tpl::fill(&x, &vars)).unwrap_or_default();
+                let html = crate::preview::thumbnail_html(&text);
+                (t, html)
+            })
+            .collect()
     }
 
     // ------------------------------------------------------------------ AI Chat
@@ -954,7 +1248,7 @@ impl AppModel {
             if out.iter().any(|c| c.name == name && self.tabs.iter().any(|t| t.path == *path)) {
                 continue;
             }
-            match std::fs::read_to_string(path) {
+            match crate::files::read_text(path) {
                 Ok(text) => out.push(crate::chat::Context { name, text }),
                 Err(_) => unreadable.push(name),
             }
@@ -989,6 +1283,14 @@ impl AppModel {
             self.save_settings();
         }
         self.send_chat(prompt, Some(shown))
+    }
+
+    /// The group of topics in the chat window: the one picked, else the one that fits the open
+    /// document (text when there is none).
+    pub fn chat_group(&self) -> crate::chat::Group {
+        self.chat_group_choice.unwrap_or_else(|| {
+            self.active_tab.and_then(|i| self.tabs.get(i)).map_or(crate::chat::Group::Text, |t| crate::chat::Group::of_document(&t.content))
+        })
     }
 
     /// How many documents would be sent (without reading them).
@@ -1141,7 +1443,10 @@ impl AppModel {
     fn open_path(&mut self, path: &Path) {
         let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
         if !OPENABLE.contains(&ext.as_str()) {
-            self.error(tr("Glyphra {version} opens Markdown files (.md, .markdown, .txt).", &[("version", gl_store::VERSION)]));
+            self.error(tr(
+                "Glyphra {version} opens Markdown files (.md, .markdown, .txt) and Glyphra files (.mdd, .mds, .mdp, .mtd, .mts, .mtp).",
+                &[("version", gl_store::VERSION)],
+            ));
             return;
         }
         if let Some(i) = self.tabs.iter().position(|t| t.path == path) {
@@ -1150,11 +1455,13 @@ impl AppModel {
             self.save_library();
             return;
         }
-        match std::fs::read_to_string(path) {
+        match crate::files::read_text(path) {
             Ok(content) => {
                 let title = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-                self.tabs.push(Tab { path: path.to_path_buf(), title, content });
+                let id = NEXT_TAB_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.tabs.push(Tab { id, path: path.to_path_buf(), title, content, dirty: false, fresh: None });
                 self.active_tab = Some(self.tabs.len() - 1);
+                self.chat_group_choice = None;
                 self.library.touch_file(path, now());
                 self.save_library();
             }
@@ -1201,6 +1508,21 @@ impl AppModel {
             .collect()
     }
 
+    /// What the native menu needs: is a document in front, has it changed, and the recent files.
+    pub fn menu_state(&self) -> crate::menu::MenuState {
+        let tab = self.active_tab.and_then(|i| self.tabs.get(i));
+        crate::menu::MenuState {
+            document: tab.is_some(),
+            changed: tab.is_some_and(|t| t.dirty),
+            recent: self.recent_file_rows(0, crate::menu::RECENT_IN_MENU).into_iter().map(|r| (r.stem + &r.ext, r.exists)).collect(),
+        }
+    }
+
+    /// The recent file at this place of the list in the menu.
+    pub fn recent_file_path(&self, n: usize) -> Option<PathBuf> {
+        self.recent_file_rows(0, crate::menu::RECENT_IN_MENU).into_iter().nth(n).map(|r| r.path)
+    }
+
     /// Recent folders that still exist, newest first (Open).
     pub fn recent_folder_rows(&self, now: u64) -> Vec<Row> {
         self.library
@@ -1235,6 +1557,12 @@ impl AppModel {
 
     pub fn set_templates_kind(&mut self, kind: Kind) {
         self.templates.filter.kind = Some(kind);
+        self.templates.page = 0;
+    }
+
+    /// The kind to show; `None` shows all of them.
+    pub fn set_templates_kind_any(&mut self, kind: Option<Kind>) {
+        self.templates.filter.kind = kind;
         self.templates.page = 0;
     }
 
@@ -1285,6 +1613,47 @@ impl AppModel {
 
     // ------------------------------------------------------------------ settings › General
 
+    /// The folder now in use for this setting.
+    pub fn default_folder(&self, f: DefaultFolder) -> PathBuf {
+        match f {
+            DefaultFolder::PersonalDocuments => self.settings.documents_dir.clone(),
+            DefaultFolder::PersonalTemplates => crate::files::template_bases().0.unwrap_or_default(),
+            DefaultFolder::SharedDocuments => crate::files::shared_documents_dir(),
+            DefaultFolder::SharedTemplates => crate::files::template_bases().1,
+        }
+    }
+
+    /// The standard folder of this setting (what an empty field means).
+    pub fn standard_folder(&self, f: DefaultFolder) -> PathBuf {
+        let (user_t, shared_d, shared_t) = crate::files::standard_folders();
+        match f {
+            DefaultFolder::PersonalDocuments => gl_store::Store::default_documents_dir(),
+            DefaultFolder::PersonalTemplates => user_t.unwrap_or_default(),
+            DefaultFolder::SharedDocuments => shared_d,
+            DefaultFolder::SharedTemplates => shared_t,
+        }
+    }
+
+    /// Chooses the folder of a setting; empty (or the standard folder) puts the standard back.
+    pub fn set_default_folder(&mut self, f: DefaultFolder, text: &str) {
+        let text = text.trim();
+        let standard = self.standard_folder(f);
+        let chosen = if text.is_empty() || Path::new(text) == standard { None } else { Some(PathBuf::from(text)) };
+        match f {
+            DefaultFolder::PersonalDocuments => {
+                self.settings.documents_dir = chosen.unwrap_or(standard);
+                let _ = std::fs::create_dir_all(&self.settings.documents_dir);
+            }
+            DefaultFolder::PersonalTemplates => self.settings.personal_templates_dir = chosen,
+            DefaultFolder::SharedDocuments => self.settings.shared_documents_dir = chosen,
+            DefaultFolder::SharedTemplates => self.settings.shared_templates_dir = chosen,
+        }
+        crate::files::set_folder_choices(folder_choices(&self.settings));
+        crate::files::ensure_default_folders();
+        self.form_gen += 1;
+        self.save_settings();
+    }
+
     pub fn general_dirty(&self) -> bool {
         self.draft != GeneralDraft::from(&self.settings)
     }
@@ -1295,14 +1664,18 @@ impl AppModel {
         self.form_gen += 1;
     }
 
-    pub fn apply_general(&mut self) {
+    /// Applies the General page. Returns the new "Open file" choice when it changed (the tabs and
+    /// windows then move to match).
+    pub fn apply_general(&mut self) -> Option<OpenIn> {
         let d = self.draft.clone();
+        let open_changed = d.open_file_in != self.settings.open_file_in;
         let restart = d.language != self.settings.language
             || d.gpu_acceleration != self.settings.gpu_acceleration
             || d.ai_enabled != self.settings.ai_enabled;
         self.settings.user_name = d.user_name.trim().to_string();
         self.settings.language = d.language;
         crate::i18n::set_language(&self.settings.language);
+        crate::files::ensure_default_folders();
         self.settings.appearance = d.appearance;
         self.settings.light_theme = d.light_theme;
         self.settings.dark_theme = d.dark_theme;
@@ -1315,6 +1688,7 @@ impl AppModel {
         if restart {
             self.notify(NoticeKind::Info, t("Saved. Some options apply after you restart Glyphra."));
         }
+        open_changed.then_some(self.settings.open_file_in)
     }
 
     // ------------------------------------------------------------------ settings › AI Models
@@ -1558,6 +1932,91 @@ impl AppModel {
         out
     }
 
+    /// The id of the profile for a model of a connected provider; it is made (same provider,
+    /// address and key) when there is none yet, so a model never needs any set-up of its own.
+    fn ensure_profile(&mut self, provider: &str, model: &str) -> Option<String> {
+        let existing = self.settings.models.iter().find(|m| m.provider == provider && m.model == model).map(|m| m.id.clone());
+        if existing.is_some() {
+            return existing;
+        }
+        let base_url = self.settings.models.iter().find(|m| m.provider == provider).map(|m| m.base_url.clone())?;
+        let id = self.settings.next_model_id();
+        let full = self.provider_name(provider);
+        let label =
+            self.provider_models(provider).into_iter().find(|(i, _)| i == model).map(|(_, n)| n).unwrap_or_else(|| model.to_string());
+        let name = format!("{} - {}", full.split(" (").next().unwrap_or(&full), label);
+        self.settings.models.push(ModelProfile {
+            id: id.clone(),
+            provider: provider.to_string(),
+            base_url,
+            model: model.to_string(),
+            name,
+        });
+        Some(id)
+    }
+
+    /// The default model: what AI Chat and every task without a model of its own use. It can be
+    /// any model of a connected provider.
+    pub fn set_default_choice(&mut self, provider: &str, model: &str) {
+        if !self.provider_connected(provider) {
+            self.error(t("Connect this provider first (Settings › AI Models)."));
+            return;
+        }
+        let Some(id) = self.ensure_profile(provider, model) else {
+            return;
+        };
+        self.settings.default_model = Some(id);
+        // AI Chat follows the default again; a model picked in the chat is an exception
+        self.settings.assignments.remove("chat");
+        self.save_settings();
+    }
+
+    /// (provider, model) of the default model.
+    pub fn default_choice(&self) -> Option<(String, String)> {
+        let p = self.settings.default_model.as_deref().and_then(|id| self.settings.model(id)).or_else(|| self.settings.models.first())?;
+        Some((p.provider.clone(), p.model.clone()))
+    }
+
+    /// The providers that are set up, with whether their one API key is saved.
+    pub fn connected_providers(&self) -> Vec<ConnectedProvider> {
+        self.provider_options()
+            .into_iter()
+            .filter(|(id, _)| self.provider_connected(id))
+            .map(|(id, name)| ConnectedProvider {
+                needs_key: providers::get(&id).is_none_or(|p| p.needs_key),
+                has_key: self.secret(&provider_key_name(&id)).is_some(),
+                id,
+                name,
+            })
+            .collect()
+    }
+
+    /// Replace the one API key of a provider.
+    pub fn set_provider_key(&mut self, provider: &str, key: &str) {
+        if key.trim().is_empty() || !self.settings.models.iter().any(|m| m.provider == provider) {
+            return;
+        }
+        self.store_secret(&provider_key_name(provider), key.trim());
+        self.save_settings();
+    }
+
+    /// Disconnect a provider: its key and its models go.
+    pub fn remove_provider(&mut self, provider: &str) {
+        let ids: Vec<String> = self.settings.models.iter().filter(|m| m.provider == provider).map(|m| m.id.clone()).collect();
+        for id in ids {
+            self.settings.remove_model(&id);
+        }
+        let key = provider_key_name(provider);
+        self.settings.secrets.remove(&key);
+        self.memory_secrets.remove(&key);
+        self.save_settings();
+    }
+
+    /// Whether the form asks for an address: only providers that have none of their own.
+    pub fn asks_for_address(&self, provider: &str) -> bool {
+        providers::get(provider).is_some_and(|p| p.needs_endpoint())
+    }
+
     /// Use this model for AI Chat. A model of a connected provider that has no profile yet gets
     /// one (same provider, address and key), so switching never asks for anything.
     pub fn use_model(&mut self, provider: &str, model: &str) {
@@ -1565,31 +2024,8 @@ impl AppModel {
             self.error(t("Connect this provider first (Settings › AI Models)."));
             return;
         }
-        let existing = self.settings.models.iter().find(|m| m.provider == provider && m.model == model).map(|m| m.id.clone());
-        let id = match existing {
-            Some(id) => id,
-            None => {
-                let Some(base_url) = self.settings.models.iter().find(|m| m.provider == provider).map(|m| m.base_url.clone()) else {
-                    return;
-                };
-                let id = self.settings.next_model_id();
-                let full = self.provider_name(provider);
-                let label = self
-                    .provider_models(provider)
-                    .into_iter()
-                    .find(|(i, _)| i == model)
-                    .map(|(_, n)| n)
-                    .unwrap_or_else(|| model.to_string());
-                let name = format!("{} - {}", full.split(" (").next().unwrap_or(&full), label);
-                self.settings.models.push(ModelProfile {
-                    id: id.clone(),
-                    provider: provider.to_string(),
-                    base_url,
-                    model: model.to_string(),
-                    name,
-                });
-                id
-            }
+        let Some(id) = self.ensure_profile(provider, model) else {
+            return;
         };
         self.settings.assignments.insert("chat".to_string(), id);
         self.save_settings();
@@ -1783,6 +2219,19 @@ mod tests {
     }
 
     #[test]
+    fn the_open_items_of_the_menu_follow_the_focus() {
+        let mut f = fixture();
+        assert!(f.m.dispatch(Command::MenuOpen).is_empty());
+        assert_eq!(f.m.page, Page::Open);
+        f.m.dispatch(Command::MenuOpenRecent);
+        assert_eq!(f.m.page, Page::Home);
+        f.m.dispatch(Command::NewDocument(Kind::Document));
+        let id = f.m.tabs[0].id;
+        assert_eq!(f.m.dispatch(Command::MenuOpen), vec![Effect::EditorCommand { id, command: "file.open" }]);
+        assert_eq!(f.m.dispatch(Command::MenuOpenRecent), vec![Effect::EditorCommand { id, command: "file.recent" }]);
+    }
+
+    #[test]
     fn starts_on_home_with_the_documents_folder_listed() {
         let f = fixture();
         assert_eq!(f.m.page, Page::Home);
@@ -1806,6 +2255,18 @@ mod tests {
     }
 
     #[test]
+    fn show_glyphra_brings_the_menu_back_without_changing_the_page() {
+        let mut f = fixture();
+        f.m.dispatch(Command::ShowPage(Page::Templates));
+        f.m.dispatch(Command::NewDocument(Kind::Document));
+        assert!(f.m.active_tab.is_some());
+        f.m.dispatch(Command::ShowGlyphra);
+        assert!(f.m.active_tab.is_none());
+        assert_eq!(f.m.page, Page::Templates);
+        assert!(!f.m.bare);
+    }
+
+    #[test]
     fn disabled_ai_hides_the_panel() {
         let mut f = fixture();
         f.m.draft.ai_enabled = false;
@@ -1814,53 +2275,206 @@ mod tests {
         assert!(f.m.notice.is_some(), "restart note");
     }
 
-    #[test]
-    fn new_documents_are_created_listed_and_opened() {
-        let mut f = fixture();
-        for (kind, name) in [
-            (Kind::Document, "Untitled document.md"),
-            (Kind::Presentation, "Untitled presentation.md"),
-            (Kind::Spreadsheet, "Untitled spreadsheet.md"),
-        ] {
-            f.m.dispatch(Command::NewDocument(kind));
-            assert!(f.m.settings.documents_dir.join(name).is_file(), "{name}");
-        }
-        f.m.dispatch(Command::NewDocument(Kind::Document));
-        assert!(f.m.settings.documents_dir.join("Untitled document 2.md").is_file());
-        assert_eq!(f.m.tabs.len(), 4);
-        assert_eq!(f.m.active_tab, Some(3));
-        let rows = f.m.recent_file_rows(now(), 20);
-        assert_eq!(rows.len(), 4);
-        assert_eq!(rows[0].ext, ".md");
-        let sheet = std::fs::read_to_string(f.m.settings.documents_dir.join("Untitled spreadsheet.md")).unwrap_or_default();
-        assert!(sheet.contains("type: spreadsheet") && sheet.contains("| A |") && !sheet.contains("{{"));
-        assert!(f.m.notice.is_none());
+    /// A file in the documents folder, opened in a tab.
+    fn open_file(f: &mut Fixture, name: &str, text: &str) -> PathBuf {
+        let p = f.m.settings.documents_dir.join(name);
+        std::fs::write(&p, text).unwrap();
+        f.m.dispatch(Command::OpenPath(p.clone()));
+        p
     }
 
     #[test]
-    fn templates_make_a_file_with_their_name() {
+    fn new_documents_have_no_file_until_the_editor_saves_them() {
+        let mut f = fixture();
+        for (kind, title) in [
+            (Kind::Document, "Untitled Document 01.mdd"),
+            (Kind::Presentation, "Untitled Presentation 01.mdp"),
+            (Kind::Spreadsheet, "Untitled Spreadsheet 01.mds"),
+        ] {
+            f.m.dispatch(Command::NewDocument(kind));
+            let t = f.m.tabs.last().unwrap();
+            assert_eq!(shape(&t.title), shape(title), "{title}");
+            assert!(t.fresh.is_some() && !t.path.exists(), "{title}");
+        }
+        f.m.dispatch(Command::NewDocument(Kind::Document));
+        // every new document goes on counting
+        assert_eq!(number(&f.m.tabs[3].title), number(&f.m.tabs[0].title) + 1);
+        assert_eq!((f.m.tabs.len(), f.m.active_tab), (4, Some(3)));
+        assert!(f.m.recent_file_rows(now(), 20).is_empty(), "nothing is saved yet");
+        let sheet = &f.m.tabs[2].content;
+        assert!(sheet.contains("type: spreadsheet") && sheet.contains("| A |") && !sheet.contains("{{"));
+        assert!(f.m.notice.is_none());
+        // the editor saved the first one as a package: now it is a file and a recent file
+        let id = f.m.tabs[0].id;
+        let saved = f.m.settings.documents_dir.join("Plan.mdd");
+        std::fs::write(&saved, "x").unwrap();
+        f.m.dispatch(Command::EditorState { id, title: "Plan.mdd".into(), path: Some(saved.clone()), dirty: false });
+        assert!(f.m.tabs[0].fresh.is_none());
+        let rows = f.m.recent_file_rows(now(), 20);
+        assert_eq!((rows.len(), rows[0].ext.as_str()), (1, ".mdd"));
+        // never the name of a tab that is open
+        f.m.dispatch(Command::NewDocument(Kind::Document));
+        assert!(f.m.tabs[..4].iter().all(|t| t.title != f.m.tabs[4].title));
+    }
+
+    /// "Untitled Document 07.mdd" without its number.
+    fn shape(title: &str) -> String {
+        title.chars().filter(|c| !c.is_ascii_digit()).collect()
+    }
+
+    fn number(title: &str) -> u32 {
+        title.chars().filter(char::is_ascii_digit).collect::<String>().parse().unwrap()
+    }
+
+    #[test]
+    fn two_windows_never_give_two_documents_the_same_name() {
+        let (mut a, mut b) = (fixture(), fixture());
+        let mut names = std::collections::HashSet::new();
+        for _ in 0..4 {
+            for f in [&mut a, &mut b] {
+                f.m.dispatch(Command::NewDocument(Kind::Document));
+                f.m.dispatch(Command::NewDocument(Kind::Spreadsheet));
+                f.m.dispatch(Command::NewDocument(Kind::Presentation));
+            }
+        }
+        for f in [&a, &b] {
+            for t in &f.m.tabs {
+                assert!(names.insert(t.title.clone()), "{} is there twice", t.title);
+            }
+        }
+        assert_eq!(names.len(), 24);
+    }
+
+    #[test]
+    fn templates_make_a_new_document_with_the_text_filled_in() {
         let mut f = fixture();
         f.m.settings.user_name = "Ada".into();
         f.m.dispatch(Command::NewFromTemplate("memo".into()));
-        let p = f.m.settings.documents_dir.join("Memo.md");
-        let text = std::fs::read_to_string(p).unwrap();
-        assert!(text.contains("Ada") && !text.contains("{{"));
+        let t = &f.m.tabs[0];
+        assert_eq!(shape(&t.title), shape("Untitled Document 01.mdd"));
+        assert!(t.content.contains("Ada") && !t.content.contains("{{"));
+        assert_eq!(t.fresh, Some(Fresh::Text));
         f.m.dispatch(Command::NewFromTemplate("nope".into()));
         assert_eq!(f.m.notice.as_ref().map(|n| n.kind), Some(NoticeKind::Error));
     }
 
     #[test]
+    fn a_template_file_makes_a_new_document() {
+        let mut f = fixture();
+        let t = f.m.settings.documents_dir.join("Letter.mtd");
+        let work = f.m.settings.documents_dir.join("none");
+        gl_package::pack(&work, "Letter.md", "# Dear {{author}}\n", &t).unwrap();
+        f.m.dispatch(Command::NewFromTemplateFile(t.clone()));
+        assert_eq!(f.m.tabs[0].fresh, Some(Fresh::Template(t.clone())));
+        assert_eq!(shape(&f.m.tabs[0].title), shape("Untitled Document 01.mdd"));
+        assert!(f.m.tabs[0].content.starts_with("# Dear"));
+        let sheet = f.m.settings.documents_dir.join("Budget.mts");
+        gl_package::pack(&work, "Budget.md", "# B\n", &sheet).unwrap();
+        f.m.dispatch(Command::NewFromTemplateFile(sheet));
+        assert_eq!(shape(&f.m.tabs[1].title), shape("Untitled Spreadsheet 01.mds"));
+        // a file that is not a template
+        let before = f.m.tabs.len();
+        let doc = f.m.settings.documents_dir.join("a.mdd");
+        gl_package::pack(&work, "a.md", "# a\n", &doc).unwrap();
+        f.m.dispatch(Command::NewFromTemplateFile(doc));
+        assert_eq!((f.m.tabs.len(), f.m.notice.as_ref().map(|n| n.kind)), (before, Some(NoticeKind::Error)));
+    }
+
+    #[test]
+    fn packages_and_older_files_open() {
+        let mut f = fixture();
+        let dir = f.m.settings.documents_dir.clone();
+        let work = dir.join("none");
+        let p = dir.join("Report.mdd");
+        gl_package::pack(&work, "Report.md", "# From a package\n", &p).unwrap();
+        f.m.dispatch(Command::OpenPath(p.clone()));
+        assert_eq!((f.m.tabs[0].title.as_str(), f.m.tabs[0].content.as_str()), ("Report.mdd", "# From a package\n"));
+        assert!(f.m.tabs[0].fresh.is_none());
+        let old = open_file(&mut f, "Old.mdd", "# Older\n");
+        assert_eq!(f.m.tabs[1].content, "# Older\n");
+        assert_eq!(f.m.tabs[1].path, old);
+        assert!(f.m.notice.is_none());
+    }
+
+    #[test]
     fn opening_the_same_file_twice_reuses_the_tab_and_closing_moves_focus() {
         let mut f = fixture();
-        f.m.dispatch(Command::NewDocument(Kind::Document));
-        f.m.dispatch(Command::NewDocument(Kind::Presentation));
-        let first = f.m.tabs[0].path.clone();
+        let first = open_file(&mut f, "one.md", "# one\n");
+        open_file(&mut f, "two.md", "# two\n");
         f.m.dispatch(Command::OpenPath(first));
         assert_eq!((f.m.tabs.len(), f.m.active_tab), (2, Some(0)));
         f.m.dispatch(Command::CloseTab(0));
         assert_eq!((f.m.tabs.len(), f.m.active_tab), (1, Some(0)));
-        f.m.dispatch(Command::CloseActiveTab);
+        // the close button asks the editor first; the tab goes when the editor is done
+        let id = f.m.tabs[0].id;
+        assert_eq!(f.m.dispatch(Command::CloseActiveTab), vec![Effect::RequestCloseTab(id)]);
+        assert_eq!(f.m.active_tab, Some(0));
+        f.m.dispatch(Command::CloseTabById(id));
         assert_eq!(f.m.active_tab, None);
+    }
+
+    #[test]
+    fn changing_open_file_reports_the_move() {
+        let mut f = fixture();
+        f.m.draft.open_file_in = OpenIn::NewWindow;
+        assert_eq!(f.m.apply_general(), Some(OpenIn::NewWindow));
+        assert_eq!(f.m.apply_general(), None, "nothing changed the second time");
+        f.m.draft.open_file_in = OpenIn::OwnTab;
+        assert_eq!(f.m.apply_general(), Some(OpenIn::OwnTab));
+    }
+
+    #[test]
+    fn a_new_document_gets_its_own_window_when_settings_say_so() {
+        let mut f = fixture();
+        f.m.settings.open_file_in = OpenIn::NewWindow;
+        let new = Command::NewDocument(Kind::Spreadsheet);
+        assert_eq!(f.m.dispatch(new.clone()), vec![Effect::OpenWindowWith(new.clone())]);
+        assert!(f.m.tabs.is_empty());
+        // the new window makes the document as a tab of its own
+        assert!(f.m.dispatch(Command::CreateHere(Box::new(new))).is_empty());
+        assert_eq!(f.m.tabs.len(), 1);
+        // as a tab when the setting says so
+        f.m.settings.open_file_in = OpenIn::OwnTab;
+        assert!(f.m.dispatch(Command::NewDocument(Kind::Document)).is_empty());
+        assert_eq!(f.m.tabs.len(), 2);
+    }
+
+    #[test]
+    fn a_file_opens_in_a_new_window_when_settings_say_so() {
+        let mut f = fixture();
+        let file = f.m.settings.documents_dir.join("w.md");
+        std::fs::create_dir_all(&f.m.settings.documents_dir).unwrap();
+        std::fs::write(&file, "# W\n").unwrap();
+        f.m.settings.open_file_in = OpenIn::NewWindow;
+        assert_eq!(f.m.dispatch(Command::OpenPath(file.clone())), vec![Effect::OpenWindow(file.clone())]);
+        assert!(f.m.tabs.is_empty());
+        // the new window opens it as a tab
+        assert!(f.m.dispatch(Command::OpenPathHere(file.clone())).is_empty());
+        assert_eq!(f.m.tabs.len(), 1);
+        // already open here: it just comes to the front
+        assert!(f.m.dispatch(Command::OpenPath(file.clone())).is_empty());
+        assert_eq!(f.m.tabs.len(), 1);
+        // a file that cannot be opened is an error here, not an empty window
+        let missing = f.m.settings.documents_dir.join("none.md");
+        f.m.tabs.clear();
+        f.m.active_tab = None;
+        assert!(f.m.dispatch(Command::OpenPath(missing)).is_empty());
+        assert!(f.m.notice.is_some());
+        f.m.settings.open_file_in = OpenIn::OwnTab;
+        assert!(f.m.dispatch(Command::OpenPath(file)).is_empty());
+        assert_eq!(f.m.tabs.len(), 1);
+    }
+
+    #[test]
+    fn editor_state_updates_the_tab() {
+        let mut f = fixture();
+        f.m.dispatch(Command::NewDocument(Kind::Document));
+        let id = f.m.tabs[0].id;
+        let moved = f.m.tabs[0].path.with_file_name("moved.md");
+        f.m.dispatch(Command::EditorState { id, title: "moved.md".into(), path: Some(moved.clone()), dirty: true });
+        assert_eq!((f.m.tabs[0].title.as_str(), f.m.tabs[0].path.clone(), f.m.tabs[0].dirty), ("moved.md", moved, true));
+        f.m.dispatch(Command::EditorState { id: 9999, title: "x".into(), path: None, dirty: false });
+        assert_eq!(f.m.tabs.len(), 1);
     }
 
     #[test]
@@ -1876,14 +2490,13 @@ mod tests {
     #[test]
     fn home_list_pins_shows_missing_files_and_cleans_up() {
         let mut f = fixture();
-        f.m.dispatch(Command::NewDocument(Kind::Document));
-        f.m.dispatch(Command::NewDocument(Kind::Presentation));
-        let (a, b) = (f.m.tabs[0].path.clone(), f.m.tabs[1].path.clone());
+        let a = open_file(&mut f, "a.md", "# a\n");
+        let b = open_file(&mut f, "b.md", "# b\n");
         f.m.dispatch(Command::CloseTab(1));
         let gone = f.m.settings.documents_dir.join("gone.md");
         std::fs::write(&gone, "x").unwrap();
         f.m.dispatch(Command::OpenPath(gone.clone()));
-        f.m.dispatch(Command::CloseActiveTab);
+        f.m.dispatch(Command::CloseTab(f.m.active_tab.unwrap()));
         std::fs::remove_file(&gone).unwrap();
         let rows = f.m.recent_file_rows(now(), 30);
         assert_eq!(rows.len(), 3, "the missing file stays, shown light");
@@ -2188,6 +2801,30 @@ mod tests {
     }
 
     #[test]
+    fn a_provider_is_connected_once_and_its_models_are_only_choices() {
+        let mut f = fixture();
+        fill_form(&mut f.m, "anthropic", "claude-sonnet-5-5");
+        f.m.submit_add_model();
+        assert_eq!(f.m.connected_providers().len(), 1);
+        assert!(f.m.connected_providers()[0].has_key);
+        // another model of the same provider: no form, no key, no profile name
+        f.m.set_default_choice("anthropic", "claude-opus-5-5");
+        assert_eq!(f.m.default_choice(), Some(("anthropic".to_string(), "claude-opus-5-5".to_string())));
+        let id = f.m.settings.default_model.clone().unwrap();
+        assert_eq!(f.m.api_key(&id).as_deref(), Some("sk-test"));
+        // and back, without a second profile for the same model
+        f.m.set_default_choice("anthropic", "claude-sonnet-5-5");
+        assert_eq!(f.m.settings.models.len(), 2);
+        // the one key is replaced for all models at once
+        f.m.set_provider_key("anthropic", "sk-new");
+        assert!(f.m.settings.models.iter().all(|p| f.m.api_key(&p.id).as_deref() == Some("sk-new")));
+        // disconnecting takes the key and the models along
+        f.m.remove_provider("anthropic");
+        assert!(f.m.settings.models.is_empty() && f.m.connected_providers().is_empty());
+        assert!(f.m.settings.secrets.is_empty());
+    }
+
+    #[test]
     fn api_keys_are_saved_encrypted_in_the_settings_and_survive_a_restart() {
         let mut f = fixture();
         fill_form(&mut f.m, "anthropic", "claude-sonnet-5-5");
@@ -2401,20 +3038,54 @@ mod tests {
     }
 
     #[test]
+    fn the_chat_window_has_the_three_groups_of_topics() {
+        use crate::chat::{CHIPS, Group};
+        let count = |g: Group| CHIPS.iter().filter(|c| c.group == g).count();
+        assert_eq!((count(Group::Text), count(Group::Spreadsheet), count(Group::Slides)), (10, 9, 10));
+        let names: Vec<&str> = CHIPS.iter().map(|c| c.label).collect();
+        for n in [
+            "Summarize document",
+            "Suggest title/subtitle",
+            "Highlight key points",
+            "Generate pivot table",
+            "Fill missing values",
+            "Create storytelling flow",
+        ] {
+            assert!(names.contains(&n), "{n}");
+        }
+        // every prompt is filled in and each name is unique
+        assert!(CHIPS.iter().all(|c| c.prompt.len() > 40));
+        assert_eq!(names.iter().collect::<std::collections::HashSet<_>>().len(), names.len());
+        // the group follows the document unless you pick one
+        let mut f = fixture();
+        assert_eq!(f.m.chat_group(), Group::Text);
+        f.m.dispatch(Command::NewDocument(Kind::Spreadsheet));
+        assert_eq!(f.m.chat_group(), Group::Spreadsheet);
+        f.m.dispatch(Command::SetChatGroup(Group::Slides));
+        assert_eq!(f.m.chat_group(), Group::Slides);
+        f.m.dispatch(Command::NewDocument(Kind::Presentation));
+        assert_eq!(f.m.chat_group(), Group::Slides);
+        f.m.dispatch(Command::NewDocument(Kind::Document));
+        assert_eq!(f.m.chat_group(), Group::Text);
+        assert_eq!(Group::of_document("---\ntitle: x\ntype: spreadsheet\n---\n# S"), Group::Spreadsheet);
+        assert_eq!(Group::of_document("# Plain"), Group::Text);
+    }
+
+    #[test]
     fn chips_and_tools_need_a_document_and_history_can_be_managed() {
         let mut f = fixture();
         connect_openai(&mut f);
         // "Summarize document" without a document says so and sends nothing
         assert!(f.m.dispatch(Command::ChatChip(0)).is_empty());
         assert!(f.m.notice.as_ref().is_some_and(|n| n.text.contains("document")) && f.m.chats.is_empty());
-        // "Brainstorm ideas" needs none
-        assert!(matches!(f.m.dispatch(Command::ChatChip(6)).as_slice(), [Effect::Chat { .. }]));
+        // with a document open it is sent, and shows under its name
+        f.m.dispatch(Command::NewDocument(Kind::Document));
+        assert!(matches!(f.m.dispatch(Command::ChatChip(0)).as_slice(), [Effect::Chat { .. }]));
         let first = f.m.chats[0].id.clone();
-        assert_eq!(f.m.chats[0].messages[0].shown.as_deref(), Some("Brainstorm ideas"));
+        assert_eq!(f.m.chats[0].messages[0].shown.as_deref(), Some("Summarize document"));
         f.m.dispatch(Command::ChatReplied { chat: first.clone(), result: Ok(OPENAI_ANSWER.into()) });
         // a tool on an open document; comparing needs two
         f.m.dispatch(Command::NewChat);
-        f.m.dispatch(Command::NewDocument(Kind::Document));
         assert!(matches!(f.m.dispatch(Command::RunChatTool("Check Before Publishing".into())).as_slice(), [Effect::Chat { .. }]));
         assert_eq!(f.m.chats.len(), 2);
         let second = f.m.chat_current.clone().unwrap_or_default();

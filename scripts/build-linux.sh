@@ -88,6 +88,7 @@ done
 install -Dm644 "$ICONS/glyphra-dark.svg" "$TREE/usr/share/icons/hicolor/scalable/apps/$APP_ID.svg"
 install -Dm644 "$ICONS/1024x1024.png" "$TREE/usr/share/pixmaps/$APP_ID.png"
 install -Dm644 "packaging/linux/$APP_ID.desktop" "$TREE/usr/share/applications/$APP_ID.desktop"
+install -Dm644 "packaging/linux/$APP_ID.mime.xml" "$TREE/usr/share/mime/packages/$APP_ID.xml"
 sed "s/@VERSION@/$VERSION/; s/@DATE@/$(date +%F)/" "packaging/linux/$APP_ID.metainfo.xml" \
   | install -Dm644 /dev/stdin "$TREE/usr/share/metainfo/$APP_ID.metainfo.xml"
 install -Dm644 LICENSE-MIT "$TREE/usr/share/licenses/$PKG_NAME/LICENSE-MIT"
@@ -109,6 +110,9 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 for d in bin share; do mkdir -p "$PREFIX/$d" && cp -R "$HERE/$d/." "$PREFIX/$d/"; done
 command -v update-desktop-database >/dev/null && update-desktop-database "$PREFIX/share/applications" 2>/dev/null || true
 command -v gtk-update-icon-cache >/dev/null && gtk-update-icon-cache -q "$PREFIX/share/icons/hicolor" 2>/dev/null || true
+command -v update-mime-database >/dev/null && update-mime-database "$PREFIX/share/mime" 2>/dev/null || true
+# the templates that come with Glyphra, for everyone on this computer (as root; else Glyphra does it when it can)
+"$PREFIX/bin/glyphra" --install-templates >/dev/null 2>&1 || true
 echo "Glyphra installed in $PREFIX (run: glyphra)"
 SH
 chmod +x "$STAGE/$BASE/install.sh"
@@ -136,6 +140,26 @@ Description: Markdown documents and presentations in one workspace, with Glyphra
  Glyphra is a workspace for technical writing: Markdown documents and presentations,
  with Glyphra AI and team collaboration on your own server.
 CTRL
+  # the templates that come with Glyphra go to /usr/local/share/glyphra/templates/en-US, the folder all users share
+  cat > "$DROOT/DEBIAN/postinst" <<'POST'
+#!/bin/sh
+set -e
+command -v update-mime-database >/dev/null && update-mime-database /usr/share/mime >/dev/null 2>&1 || true
+command -v update-desktop-database >/dev/null && update-desktop-database -q /usr/share/applications 2>/dev/null || true
+/usr/bin/glyphra --install-templates >/dev/null 2>&1 || true
+exit 0
+POST
+  cat > "$DROOT/DEBIAN/postrm" <<'POST'
+#!/bin/sh
+set -e
+if [ "$1" = remove ] || [ "$1" = purge ]; then
+  find /usr/local/share/glyphra/templates -maxdepth 2 -type f \( -name '*.mtd' -o -name '*.mts' -o -name '*.mtp' -o -name '.glyphra-templates' \) -delete 2>/dev/null || true
+  find /usr/local/share/glyphra -type d -empty -delete 2>/dev/null || true
+  command -v update-mime-database >/dev/null && update-mime-database /usr/share/mime >/dev/null 2>&1 || true
+fi
+exit 0
+POST
+  chmod 755 "$DROOT/DEBIAN/postinst" "$DROOT/DEBIAN/postrm"
   find "$DROOT" -type d -exec chmod 755 {} +
   dpkg-deb --root-owner-group --build "$DROOT" "$DEB" >/dev/null
 fi
@@ -164,8 +188,19 @@ with Glyphra AI and team collaboration on your own server.
 mkdir -p %{buildroot}
 cp -R $TREE/usr %{buildroot}/
 
+%post
+/usr/bin/glyphra --install-templates >/dev/null 2>&1 || :
+command -v update-mime-database >/dev/null && update-mime-database /usr/share/mime >/dev/null 2>&1 || :
+
+%postun
+if [ "\$1" = 0 ]; then
+  find /usr/local/share/glyphra/templates -maxdepth 2 -type f \( -name '*.mtd' -o -name '*.mts' -o -name '*.mtp' -o -name '.glyphra-templates' \) -delete 2>/dev/null || :
+  find /usr/local/share/glyphra -type d -empty -delete 2>/dev/null || :
+fi
+
 %files
 /usr/bin/$BIN_NAME
+/usr/share/mime/packages/$APP_ID.xml
 /usr/share/applications/$APP_ID.desktop
 /usr/share/metainfo/$APP_ID.metainfo.xml
 /usr/share/icons/hicolor/32x32/apps/$APP_ID.png

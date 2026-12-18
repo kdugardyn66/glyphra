@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The six file types of Glyphra: renamed zip files with the Markdown file and the folders picture, media and other. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-glyphra-document">
+    <comment>Glyphra Markdown document</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.mdd"/>
+    <icon name="app.glyphra.Glyphra"/>
+  </mime-type>
+  <mime-type type="application/x-glyphra-document-template">
+    <comment>Glyphra Markdown document template</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.mtd"/>
+    <icon name="app.glyphra.Glyphra"/>
+  </mime-type>
+  <mime-type type="application/x-glyphra-spreadsheet">
+    <comment>Glyphra Markdown spreadsheet</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.mds"/>
+    <icon name="app.glyphra.Glyphra"/>
+  </mime-type>
+  <mime-type type="application/x-glyphra-spreadsheet-template">
+    <comment>Glyphra Markdown spreadsheet template</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.mts"/>
+    <icon name="app.glyphra.Glyphra"/>
+  </mime-type>
+  <mime-type type="application/x-glyphra-presentation">
+    <comment>Glyphra Markdown presentation</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.mdp"/>
+    <icon name="app.glyphra.Glyphra"/>
+  </mime-type>
+  <mime-type type="application/x-glyphra-presentation-template">
+    <comment>Glyphra Markdown presentation template</comment>
+    <sub-class-of type="application/zip"/>
+    <glob pattern="*.mtp"/>
+    <icon name="app.glyphra.Glyphra"/>
+  </mime-type>
+</mime-info>

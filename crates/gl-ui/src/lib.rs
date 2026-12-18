@@ -4,7 +4,7 @@
 mod ai_panel;
 mod ai_tools;
 mod collaboration;
-mod doc;
+mod editor;
 mod help;
 mod home;
 mod icons;
@@ -13,8 +13,11 @@ mod pick;
 mod settings;
 mod shell;
 mod templates;
+mod windows;
 
 /// The stylesheet (design tokens, layout, dark theme).
 pub const CSS: &str = include_str!("../assets/glyphra.css");
 
-pub use shell::{Root, run};
+pub use editor::{PROTOCOL as EDITOR_PROTOCOL, serve as serve_editor};
+pub use shell::{Root, RootProps, run, set_window_config, system_opened};
+pub use windows::{all_closing, window_closing};

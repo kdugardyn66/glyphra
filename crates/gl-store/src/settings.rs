@@ -83,8 +83,8 @@ impl OpenIn {
     pub const ALL: [OpenIn; 2] = [OpenIn::OwnTab, OpenIn::NewWindow];
     pub fn label(self) -> &'static str {
         match self {
-            OpenIn::OwnTab => "In its own tab",
-            OpenIn::NewWindow => "In a new window",
+            OpenIn::OwnTab => "Tabbed",
+            OpenIn::NewWindow => "Windowed",
         }
     }
 }
@@ -178,6 +178,10 @@ pub struct Settings {
     pub ai_panel_open: bool,
     /// Where new documents are saved.
     pub documents_dir: PathBuf,
+    /// Folders that are not the standard ones (Settings › Default Folders); `None` = the standard.
+    pub personal_templates_dir: Option<PathBuf>,
+    pub shared_documents_dir: Option<PathBuf>,
+    pub shared_templates_dir: Option<PathBuf>,
     pub models: Vec<ModelProfile>,
     pub custom_providers: Vec<CustomProvider>,
     /// Profile id used when a task has no model of its own.
@@ -218,6 +222,9 @@ impl Default for Settings {
             ai_enabled: true,
             ai_panel_open: true,
             documents_dir: PathBuf::new(),
+            personal_templates_dir: None,
+            shared_documents_dir: None,
+            shared_templates_dir: None,
             models: Vec::new(),
             custom_providers: Vec::new(),
             default_model: None,

@@ -1,10 +1,11 @@
-//! Settings: General, Region, AI Models, Model Assignment and MCP Servers. General waits for Apply;
+//! Settings: General, Region, Default Folders, the AI pages and the Markdown pages. General waits for Apply;
 //! Region and the AI pages save as soon as something changes.
 
 use crate::icons::Icon;
 use crate::pick::{Pick, PickItem};
 use crate::shell::run;
 use dioxus::prelude::*;
+use gl_core::model::{DefaultFolder, SettingsGroup};
 use gl_core::providers::{Protocol, Region};
 use gl_core::{AppModel, Command, LANGUAGES, SettingsSection, t, tr};
 use gl_store::region::{DECIMALS, LONG_DATES, LONG_TIMES, SHORT_DATES, SHORT_TIMES, THOUSANDS, countries, currencies, currency_info};
@@ -18,12 +19,21 @@ pub fn SettingsPage() -> Element {
         div { class: "settings",
             div { class: "set-nav",
                 h2 { {t("Settings")} }
-                for s in SettingsSection::ALL {
+                for (i , s) in SettingsSection::ALL.into_iter().enumerate() {
+                    Fragment { key: "{s.label()}",
+                    if s.group() != SettingsGroup::None && (i == 0 || SettingsSection::ALL[i - 1].group() != s.group()) {
+                        div { key: "g-{s.group().label()}", class: "set-group", {t(s.group().label())} }
+                    }
                     button {
-                        key: "{s.label()}",
-                        class: if s == section { "set-item active" } else { "set-item" },
+                        class: match (s == section , s.group() != SettingsGroup::None) {
+                            (true, true) => "set-item set-sub active",
+                            (true, false) => "set-item active",
+                            (false, true) => "set-item set-sub",
+                            _ => "set-item",
+                        },
                         onclick: move |_| run(model, Command::OpenSettings(s)),
                         {t(s.label())}
+                    }
                     }
                 }
             }
@@ -31,6 +41,8 @@ pub fn SettingsPage() -> Element {
                 match section {
                     SettingsSection::General => rsx! { General {} },
                     SettingsSection::Region => rsx! { RegionPage {} },
+                    SettingsSection::DefaultFolders => rsx! { DefaultFoldersPage {} },
+                    SettingsSection::MdCode | SettingsSection::MdFonts | SettingsSection::MdEditor | SettingsSection::MdPreview => rsx! { MarkdownPage { section } },
                     SettingsSection::AiModels => rsx! { AiModels {} },
                     SettingsSection::ModelAssignment => rsx! { ModelAssignment {} },
                     SettingsSection::McpServers => rsx! { McpServers {} },
@@ -158,9 +170,6 @@ fn GeneralBody() -> Element {
                             option { key: "{o.label()}", value: "{o.label()}", selected: d.open_file_in == o, {t(o.label())} }
                         }
                     }
-                    if d.open_file_in == OpenIn::NewWindow {
-                        span { class: "note span2", {t("Documents still open in their own tab; separate windows arrive with the editor.")} }
-                    }
                 }
                 div { class: "field",
                     label { {t("Spelling language detection")} }
@@ -192,7 +201,13 @@ fn GeneralBody() -> Element {
             }
         }
         div { class: "pane-foot",
-            button { class: "btn primary", disabled: !dirty, onclick: move |_| model.write().apply_general(), {t("Apply")} }
+            button { class: "btn primary", disabled: !dirty, onclick: move |_| {
+                    let moved = model.write().apply_general();
+                    if let Some(to) = moved {
+                        crate::windows::rearrange(model, to);
+                    }
+                },
+                {t("Apply")} }
             span { class: "foot-note", {t("* — Option will be applied after the app restart")} }
         }
     }
@@ -216,34 +231,35 @@ fn AiModelsBody() -> Element {
     let mut menu = use_signal(|| None::<String>);
     let mut show_key = use_signal(|| false);
     let mut other_id = use_signal(|| false);
+    // the provider whose key is being replaced, and the new key
+    let mut key_for = use_signal(|| None::<String>);
+    let mut new_key = use_signal(String::new);
     let m = model.read();
-    let models = m.settings.models.clone();
-    let prices: Vec<String> = models.iter().map(|p| m.model_price(p)).collect();
-    let default = m.settings.default_model.clone();
     let form = m.add_model.clone();
     let custom = m.custom_form.clone();
-    let providers = m.provider_options();
     let groups = m.provider_groups();
     let help = form.as_ref().map(|f| m.provider_help(&f.provider)).unwrap_or_default();
     let hint = form.as_ref().map(|f| m.endpoint_hint(&f.provider)).unwrap_or_default();
+    let ask_address = form.as_ref().is_some_and(|f| m.asks_for_address(&f.provider));
     let choices = form.as_ref().map(|f| m.provider_model_labels(&f.provider)).unwrap_or_default();
     let custom_list = m.settings.custom_providers.clone();
     let models_note = form.as_ref().map(|f| m.models_note(&f.provider)).unwrap_or_default();
-    drop(m);
-    let provider_name = |id: &str| providers.iter().find(|(i, _)| i == id).map(|(_, n)| n.clone()).unwrap_or_else(|| id.to_string());
-    let (key_type, key_title, key_icon) = if show_key() { ("text", t("Hide key"), "eye") } else { ("password", t("Show key"), "eye-off") };
-    let rows: Vec<_> = models
-        .iter()
-        .zip(prices)
-        .map(|(p, price)| (p.id.clone(), p.name.clone(), provider_name(&p.provider), default.as_deref() == Some(p.id.as_str()), price))
+    let connected = m.connected_providers();
+    let picks: Vec<PickItem> = m
+        .model_choices()
+        .into_iter()
+        .map(|c| PickItem { id: format!("{}\u{1f}{}", c.provider, c.model), name: c.name, hint: c.price, group: c.provider_name })
         .collect();
+    let default_id = m.default_choice().map(|(p, md)| format!("{p}\u{1f}{md}")).unwrap_or_default();
+    drop(m);
+    let (key_type, key_title, key_icon) = if show_key() { ("text", t("Hide key"), "eye") } else { ("password", t("Show key"), "eye-off") };
     rsx! {
         div { class: "pane-scroll",
             div { class: "pane-inner wide",
-                h1 { {t("AI Models")} }
-                p { class: "lead", {t("Connect your own AI source — either via API key from a provider or a locally hosted model")} }
+                h1 { {t("Models")} }
+                p { class: "lead", {t("Connect a provider once with your API key. Its models are then yours to pick — nothing more to set up.")} }
                 div { class: "btn-row",
-                    button { class: "btn primary", onclick: move |_| model.write().begin_add_model(), {t("Add Model")} }
+                    button { class: "btn primary", onclick: move |_| model.write().begin_add_model(), {t("Connect provider")} }
                     button { class: "btn", onclick: move |_| model.write().begin_custom_provider(), {t("Custom Providers")} }
                 }
                 if let Some(f) = form {
@@ -252,7 +268,7 @@ fn AiModelsBody() -> Element {
                         let has_choices = !choices.is_empty();
                         rsx! {
                             div { class: "card form",
-                                h3 { if f.editing.is_some() { {t("Edit AI Model")} } else { {t("Connect new AI Model")} } }
+                                h3 { {t("Connect a provider")} }
                                 div { class: "form-link",
                                     button { class: "link", onclick: move |_| model.write().begin_custom_provider(), {t("Import Custom Provider")} }
                                     span { title: t("Add any OpenAI-compatible server as a provider"), Icon { name: "info", size: 16 } }
@@ -278,76 +294,85 @@ fn AiModelsBody() -> Element {
                                 if !help.is_empty() {
                                     p { class: "note provider-help", "{help}" }
                                 }
-                                div { class: "frow",
-                                    label { {t("API key")} }
-                                    div { class: "with-btn",
-                                        input {
-                                            r#type: "{key_type}",
-                                            placeholder: if f.connected { t("Saved — leave empty to keep it") } else { t("Enter API key") },
-                                            autocomplete: "off",
-                                            value: "{f.api_key}",
-                                            oninput: move |e| {
-                                                if let Some(f) = model.write().add_model.as_mut() {
-                                                    f.api_key = e.value();
-                                                }
-                                            },
-                                        }
-                                        button { class: "icon-btn", title: "{key_title}", onclick: move |_| show_key.set(!show_key()),
-                                            Icon { name: key_icon, size: 18 }
-                                        }
+                                if f.connected {
+                                    div { class: "frow",
+                                        label { {t("API key")} }
+                                        p { class: "note", {t("API key saved")} }
                                     }
-                                }
-                                div { class: "frow",
-                                    label { {t("Base URL")} }
-                                    input {
-                                        r#type: "text",
-                                        placeholder: "{hint}",
-                                        initial_value: "{f.base_url}",
-                                        oninput: move |e| {
-                                            if let Some(f) = model.write().add_model.as_mut() {
-                                                f.base_url = e.value();
-                                            }
-                                        },
-                                    }
-                                }
-                                div { class: "frow",
-                                    label { {t("Model")} }
-                                    if has_choices {
-                                        div { class: "field-stack",
-                                        Pick {
-                                            class: "",
-                                            up: false,
-                                            title: t("Model"),
-                                            placeholder: if other_id() { t("Other — type a model ID…") } else { t("Select model") },
-                                            onopen: {
-                                                let p = f.provider.clone();
-                                                move |_| run(model, Command::FetchModels(Some(p.clone())))
-                                            },
-                                            value: if other_id() { String::new() } else { f.model.clone() },
-                                            items: choices
-                                                .iter()
-                                                .map(|(id, name, price)| PickItem { id: id.clone(), name: name.clone(), hint: price.clone(), group: String::new() })
-                                                .chain([PickItem { id: "__other__".into(), name: "Other — type a model ID…".into(), hint: String::new(), group: String::new() }])
-                                                .collect::<Vec<_>>(),
-                                            onpick: move |v: String| {
-                                                other_id.set(v == "__other__");
-                                                if let Some(f) = model.write().add_model.as_mut() {
-                                                    f.model = if v == "__other__" { String::new() } else { v };
-                                                }
-                                            },
-                                        }
-                                        if other_id() {
+                                } else {
+                                    div { class: "frow",
+                                        label { {t("API key")} }
+                                        div { class: "with-btn",
                                             input {
-                                                r#type: "text",
-                                                class: "other-id",
-                                                placeholder: t("Model ID, as the provider names it (e.g. a model released today)"),
+                                                r#type: "{key_type}",
+                                                placeholder: t("Enter API key"),
+                                                autocomplete: "off",
+                                                value: "{f.api_key}",
                                                 oninput: move |e| {
                                                     if let Some(f) = model.write().add_model.as_mut() {
-                                                        f.model = e.value();
+                                                        f.api_key = e.value();
                                                     }
                                                 },
                                             }
+                                            button { class: "icon-btn", title: "{key_title}", onclick: move |_| show_key.set(!show_key()),
+                                                Icon { name: key_icon, size: 18 }
+                                            }
                                         }
+                                    }
+                                }
+                                if ask_address {
+                                    div { class: "frow",
+                                        label { {t("Base URL")} }
+                                        input {
+                                            r#type: "text",
+                                            placeholder: "{hint}",
+                                            initial_value: "{f.base_url}",
+                                            oninput: move |e| {
+                                                if let Some(f) = model.write().add_model.as_mut() {
+                                                    f.base_url = e.value();
+                                                }
+                                            },
+                                        }
+                                    }
+                                }
+                                div { class: "frow",
+                                    label { {t("Default model")} }
+                                    if has_choices {
+                                        div { class: "field-stack",
+                                            Pick {
+                                                class: "",
+                                                up: false,
+                                                title: t("Model"),
+                                                placeholder: if other_id() { t("Other — type a model ID…") } else { t("Select model") },
+                                                onopen: {
+                                                    let p = f.provider.clone();
+                                                    move |_| run(model, Command::FetchModels(Some(p.clone())))
+                                                },
+                                                value: if other_id() { String::new() } else { f.model.clone() },
+                                                items: choices
+                                                    .iter()
+                                                    .map(|(id, name, price)| PickItem { id: id.clone(), name: name.clone(), hint: price.clone(), group: String::new() })
+                                                    .chain([PickItem { id: "__other__".into(), name: "Other — type a model ID…".into(), hint: String::new(), group: String::new() }])
+                                                    .collect::<Vec<_>>(),
+                                                onpick: move |v: String| {
+                                                    other_id.set(v == "__other__");
+                                                    if let Some(f) = model.write().add_model.as_mut() {
+                                                        f.model = if v == "__other__" { String::new() } else { v };
+                                                    }
+                                                },
+                                            }
+                                            if other_id() {
+                                                input {
+                                                    r#type: "text",
+                                                    class: "other-id",
+                                                    placeholder: t("Model ID, as the provider names it (e.g. a model released today)"),
+                                                    oninput: move |e| {
+                                                        if let Some(f) = model.write().add_model.as_mut() {
+                                                            f.model = e.value();
+                                                        }
+                                                    },
+                                                }
+                                            }
                                         }
                                     } else {
                                         input {
@@ -379,25 +404,12 @@ fn AiModelsBody() -> Element {
                                         }
                                     }
                                 }
-                                div { class: "frow",
-                                    label { {t("Profile name")} }
-                                    input {
-                                        r#type: "text",
-                                        placeholder: t("Enter name"),
-                                        initial_value: "{f.profile_name}",
-                                        oninput: move |e| {
-                                            if let Some(f) = model.write().add_model.as_mut() {
-                                                f.profile_name = e.value();
-                                            }
-                                        },
-                                    }
-                                }
                                 div { class: "form-actions",
                                     button { class: "btn", onclick: move |_| model.write().cancel_add_model(), {t("Cancel")} }
                                     button { class: "btn primary", disabled: !valid, onclick: move |_| {
                                         model.write().submit_add_model();
                                         run(model, Command::FetchModels(None));
-                                    }, if f.editing.is_some() { {t("Save")} } else { {t("Add Model")} } }
+                                    }, {t("Connect")} }
                                 }
                             }
                         }
@@ -480,28 +492,57 @@ fn AiModelsBody() -> Element {
                         }
                     }
                 }
-                if rows.is_empty() {
-                    div { class: "empty left", {t("No models connected yet. Press Add Model to connect one.")} }
+                if connected.is_empty() {
+                    div { class: "empty left", {t("No provider connected yet. Press Connect provider to start.")} }
+                } else {
+                    div { class: "frow big",
+                        label { class: "strong", {t("Default model")} }
+                        Pick {
+                            class: "",
+                            up: false,
+                            title: t("Default model"),
+                            placeholder: t("Select model"),
+                            value: default_id.clone(),
+                            items: picks,
+                            onpick: move |v: String| {
+                                if let Some((p, md)) = v.split_once('\u{1f}') {
+                                    model.write().set_default_choice(p, md);
+                                }
+                            },
+                        }
+                    }
+                    p { class: "note", {t("AI Chat and every task without a model of its own use it. Change it at any time; AI Chat also lets you switch for one conversation.")} }
+                    h3 { class: "sub", {t("Providers")} }
                 }
-                for (id , name , provider , is_default , price) in rows {
+                for c in connected {
                     {
-                        let (i1, i2, i3, i4) = (id.clone(), id.clone(), id.clone(), id.clone());
-                        let open = menu() == Some(id.clone());
-                        let initial = provider.chars().next().map(|c| c.to_string()).unwrap_or_default();
+                        let (i1, i2, i3) = (c.id.clone(), c.id.clone(), c.id.clone());
+                        let open = menu() == Some(c.id.clone());
+                        let editing = key_for() == Some(c.id.clone());
+                        let initial = c.name.chars().next().map(|ch| ch.to_string()).unwrap_or_default();
+                        let status = if !c.needs_key { t("No API key needed") } else if c.has_key { t("API key saved") } else { t("Enter API key") };
                         rsx! {
-                            div { key: "{id}", class: "model-card",
+                            div { key: "{c.id}", class: "model-card",
                                 span { class: "logo-tile", "{initial}" }
                                 div { class: "mc-tx",
-                                    div { class: "mc-name",
-                                        "{name}"
-                                        if is_default {
-                                            span { class: "tag", {t("Default")} }
-                                        }
-                                    }
-                                    div { class: "mc-sub",
-                                        "{provider}"
-                                        if !price.is_empty() {
-                                            " · {price}"
+                                    div { class: "mc-name", "{c.name}" }
+                                    div { class: "mc-sub", "{status}" }
+                                    if editing {
+                                        div { class: "with-btn",
+                                            input {
+                                                r#type: "password",
+                                                placeholder: t("Enter API key"),
+                                                autocomplete: "off",
+                                                oninput: move |e| new_key.set(e.value()),
+                                            }
+                                            button { class: "btn primary", disabled: new_key().trim().is_empty(), onclick: move |_| {
+                                                    model.write().set_provider_key(&i3, &new_key());
+                                                    new_key.set(String::new());
+                                                    key_for.set(None);
+                                                },
+                                                {t("Save key")}
+                                            }
+                                            button { class: "btn", onclick: move |_| key_for.set(None), {t("Cancel")} }
                                         }
                                     }
                                 }
@@ -509,26 +550,23 @@ fn AiModelsBody() -> Element {
                                 if open {
                                     div { class: "backdrop", onclick: move |_| menu.set(None) }
                                     div { class: "popover",
-                                        button { onclick: move |_| {
-                                                model.write().begin_edit_model(&i4);
-                                                run(model, Command::FetchModels(None));
-                                                menu.set(None);
-                                            },
-                                            {t("Edit")}
-                                        }
-                                        if !is_default {
-                                            button { onclick: move |_| {
-                                                    model.write().make_default_model(&i2);
-                                                    menu.set(None);
+                                        if c.needs_key {
+                                            button { onclick: {
+                                                    let id = c.id.clone();
+                                                    move |_| {
+                                                        new_key.set(String::new());
+                                                        key_for.set(Some(id.clone()));
+                                                        menu.set(None);
+                                                    }
                                                 },
-                                                {t("Make default")}
+                                                {t("Change API key")}
                                             }
                                         }
                                         button { class: "danger", onclick: move |_| {
-                                                model.write().delete_model(&i3);
+                                                model.write().remove_provider(&i2);
                                                 menu.set(None);
                                             },
-                                            {t("Delete")}
+                                            {t("Remove provider")}
                                         }
                                     }
                                 }
@@ -960,4 +998,94 @@ fn RegionPage() -> Element {
             }
         }
     }
+}
+
+/// Settings › Default Folders: where documents and templates are kept (personal and shared).
+#[component]
+fn DefaultFoldersPage() -> Element {
+    let model = use_context::<Signal<AppModel>>();
+    let gen_ = model.read().form_gen;
+    rsx! {
+        div { class: "pane-scroll",
+            div { class: "pane-inner folders",
+                div { class: "pane-top",
+                    h1 { {t("Default Folders")} }
+                    button {
+                        class: "link",
+                        onclick: move |_| {
+                            for f in DefaultFolder::ALL {
+                                choose(model, f, "");
+                            }
+                        },
+                        {t("Reset to default")}
+                    }
+                }
+                for f in DefaultFolder::ALL {
+                    {
+                        let now = model.read().default_folder(f).to_string_lossy().into_owned();
+                        let standard = model.read().standard_folder(f).to_string_lossy().into_owned();
+                        rsx! {
+                            div { class: "field", key: "{f.label()}-{gen_}",
+                                label { {t(f.label())} }
+                                div { class: "folder-row",
+                                    input {
+                                        r#type: "text",
+                                        spellcheck: false,
+                                        initial_value: "{now}",
+                                        placeholder: "{standard}",
+                                        onchange: move |e| choose(model, f, &e.value()),
+                                    }
+                                    button {
+                                        class: "btn",
+                                        r#type: "button",
+                                        onclick: move |_| {
+                                            let start = model.read().default_folder(f);
+                                            spawn(async move {
+                                                let mut d = rfd::AsyncFileDialog::new().set_title(t(f.label()));
+                                                if start.is_dir() {
+                                                    d = d.set_directory(&start);
+                                                }
+                                                if let Some(p) = d.pick_folder().await {
+                                                    choose(model, f, &p.path().to_string_lossy());
+                                                }
+                                            });
+                                        },
+                                        {t("Choose…")}
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                p { class: "hint", {t("An empty field uses the standard folder. Shared folders are for everyone who uses this computer.")} }
+            }
+        }
+    }
+}
+
+/// Settings › Markdown: the options of the editor, shown by an editor page of their own.
+#[component]
+fn MarkdownPage(section: SettingsSection) -> Element {
+    let which = section.markdown_page().unwrap_or("editor");
+    let url = crate::editor::settings_frame(which);
+    rsx! {
+        div { class: "pane-scroll md-settings-frame",
+            div { class: "pane-inner wide",
+                div { class: "pane-top",
+                    h1 { {t(section.label())} }
+                }
+                match url {
+                    Ok(u) => rsx! {
+                        iframe { class: "md-settings-iframe", key: "{u}", src: "{u}" }
+                    },
+                    Err(e) => rsx! { p { class: "hint", "{e}" } },
+                }
+            }
+        }
+    }
+}
+
+fn choose(mut model: Signal<AppModel>, f: DefaultFolder, text: &str) {
+    model.write().set_default_folder(f, text);
+    crate::editor::refresh_template_dirs();
 }

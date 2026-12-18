@@ -27,8 +27,15 @@ pub enum Native {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Entry {
-    Item { id: &'static str, label: &'static str, accel: Option<&'static str>, command: Command },
+    Item {
+        id: &'static str,
+        label: &'static str,
+        accel: Option<&'static str>,
+        command: Command,
+    },
     Native(Native),
+    /// The submenu Open Recent (its items follow the recent files: ids `recent.0`, `recent.1`, …).
+    OpenRecent,
     Separator,
 }
 
@@ -40,6 +47,46 @@ pub struct Menu {
 
 fn item(id: &'static str, label: &'static str, accel: Option<&'static str>, command: Command) -> Entry {
     Entry::Item { id, label, accel, command }
+}
+
+/// How many recent files the menu shows.
+pub const RECENT_IN_MENU: usize = 10;
+
+/// What decides which items of the menu can be used, and what the Open Recent submenu shows.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MenuState {
+    /// A document is in front.
+    pub document: bool,
+    /// ... and it has changes that are not saved.
+    pub changed: bool,
+    /// The recent files: the name and whether the file still exists.
+    pub recent: Vec<(String, bool)>,
+}
+
+impl MenuState {
+    /// Whether the item with this id can be used now.
+    pub fn enabled(&self, id: &str) -> bool {
+        match id {
+            "file.save" => self.document && self.changed,
+            "file.saveAs" | "file.export" | "file.print" | "file.info" => self.document,
+            _ => true,
+        }
+    }
+}
+
+type Sync = fn(&MenuState);
+static SYNC: std::sync::OnceLock<Sync> = std::sync::OnceLock::new();
+
+/// The app says how the native menu is brought up to date.
+pub fn set_sync(f: Sync) {
+    let _ = SYNC.set(f);
+}
+
+/// Brings the native menu up to date with this state (nothing happens without a native menu).
+pub fn sync(state: &MenuState) {
+    if let Some(f) = SYNC.get() {
+        f(state);
+    }
 }
 
 /// The menu bar. On macOS the first menu is the application menu (About, Settings…, Quit);
@@ -72,7 +119,17 @@ pub fn menu_bar(mac: bool) -> Vec<Menu> {
         item("file.new.presentation", tx("New Presentation"), None, Command::NewDocument(Kind::Presentation)),
         item("file.templates", tx("New from Template…"), None, Command::ShowPage(Page::Templates)),
         Entry::Separator,
-        item("file.open", tx("Open…"), Some("CmdOrCtrl+O"), Command::OpenDialog(None)),
+        item("file.open", tx("Open…"), Some("CmdOrCtrl+O"), Command::MenuOpen),
+        Entry::OpenRecent,
+        Entry::Separator,
+        // the keys of these live in the editor itself (it also hears them)
+        item("file.save", tx("Save"), None, Command::EditorCommand("file.save")),
+        item("file.saveAs", tx("Save As…"), None, Command::EditorCommand("file.saveAs")),
+        Entry::Separator,
+        item("file.export", tx("Export…"), None, Command::EditorCommand("file.export")),
+        item("file.print", tx("Print…"), None, Command::EditorCommand("file.printPage")),
+        Entry::Separator,
+        item("file.info", tx("Document Properties…"), None, Command::EditorCommand("file.info")),
         Entry::Separator,
         item("file.close", tx("Close Tab"), Some("CmdOrCtrl+W"), Command::CloseActiveTab),
     ];
@@ -96,8 +153,8 @@ pub fn menu_bar(mac: bool) -> Vec<Menu> {
         label: tx("View"),
         entries: vec![
             item("view.home", tx("Home"), Some("CmdOrCtrl+1"), Command::ShowPage(Page::Home)),
-            item("view.open", tx("Open"), Some("CmdOrCtrl+2"), Command::ShowPage(Page::Open)),
-            item("view.templates", tx("Templates"), Some("CmdOrCtrl+3"), Command::ShowPage(Page::Templates)),
+            item("view.templates", tx("New"), Some("CmdOrCtrl+2"), Command::ShowPage(Page::Templates)),
+            item("view.open", tx("Open"), Some("CmdOrCtrl+3"), Command::ShowPage(Page::Open)),
             item("view.collaboration", tx("Collaboration"), Some("CmdOrCtrl+4"), Command::ShowPage(Page::Collaboration)),
             item("view.ai-tools", tx("AI Tools"), Some("CmdOrCtrl+5"), Command::ShowPage(Page::AiTools)),
             Entry::Separator,
@@ -124,6 +181,10 @@ pub fn menu_bar(mac: bool) -> Vec<Menu> {
 
 /// The command behind a menu item id.
 pub fn command_for_menu_id(id: &str) -> Option<Command> {
+    if id == "file.recent" {
+        // the last item of the submenu Open Recent
+        return Some(Command::MenuOpenRecent);
+    }
     [true, false].iter().flat_map(|mac| menu_bar(*mac)).flat_map(|m| m.entries).find_map(|e| match e {
         Entry::Item { id: i, command, .. } if i == id => Some(command),
         _ => None,
@@ -161,6 +222,16 @@ mod tests {
         }
         assert_eq!(menu_bar(true)[0].label, "Glyphra");
         assert_eq!(menu_bar(false)[0].label, "File");
+    }
+
+    #[test]
+    fn items_are_active_by_the_document_in_front() {
+        let none = MenuState::default();
+        let clean = MenuState { document: true, ..Default::default() };
+        let changed = MenuState { document: true, changed: true, ..Default::default() };
+        assert!(!none.enabled("file.saveAs") && !none.enabled("file.print") && !none.enabled("file.info"));
+        assert!(clean.enabled("file.export") && !clean.enabled("file.save"));
+        assert!(changed.enabled("file.save") && none.enabled("file.open"));
     }
 
     #[test]

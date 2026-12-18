@@ -8,5 +8,5 @@ Icon=app.glyphra.Glyphra
 Terminal=false
 Categories=Office;TextEditor;Development;
 Keywords=markdown;writing;editor;ai;
-MimeType=text/markdown;
+MimeType=text/markdown;application/x-glyphra-document;application/x-glyphra-document-template;application/x-glyphra-spreadsheet;application/x-glyphra-spreadsheet-template;application/x-glyphra-presentation;application/x-glyphra-presentation-template;
 StartupWMClass=glyphra

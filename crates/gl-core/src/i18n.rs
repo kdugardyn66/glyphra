@@ -76,6 +76,8 @@ pub fn set_language(tag: &str) {
     if let Ok(mut g) = CURRENT.write() {
         *g = Some(tag);
     }
+    // the standard templates are the files of the shared folder of this language
+    crate::files::reload_standard_templates();
 }
 
 pub fn language() -> &'static str {

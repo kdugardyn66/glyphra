@@ -245,8 +245,43 @@ pub enum Needs {
     TwoDocuments,
 }
 
-/// A prompt shown above the message box.
+/// The three groups of topics in the chat window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Group {
+    Text,
+    Spreadsheet,
+    Slides,
+}
+
+impl Group {
+    pub const ALL: [Group; 3] = [Group::Text, Group::Spreadsheet, Group::Slides];
+
+    /// The name on the switch (a translation key).
+    pub fn label(self) -> &'static str {
+        match self {
+            Group::Text => tx("Text"),
+            Group::Spreadsheet => tx("Spreadsheet"),
+            Group::Slides => tx("Slides"),
+        }
+    }
+
+    /// The group that fits a document best: a sheet (`type: spreadsheet` in its front matter),
+    /// a slide deck (it has slide markers), else text.
+    pub fn of_document(text: &str) -> Group {
+        let front: &str = text.strip_prefix("---").and_then(|r| r.split("\n---").next()).unwrap_or("");
+        if front.lines().any(|l| l.trim().replace(' ', "").eq_ignore_ascii_case("type:spreadsheet")) {
+            Group::Spreadsheet
+        } else if text.contains("<!-- slide") {
+            Group::Slides
+        } else {
+            Group::Text
+        }
+    }
+}
+
+/// A topic of the chat window, shown as a button above the message box.
 pub struct Chip {
+    pub group: Group,
     /// The name on the button (a translation key).
     pub label: &'static str,
     /// What is sent to the model.
@@ -254,50 +289,180 @@ pub struct Chip {
     pub needs: Needs,
 }
 
-pub const CHIPS: [Chip; 9] = [
+/// All topics: ten for text, nine for spreadsheets and ten for slides, in the order shown.
+pub const CHIPS: [Chip; 29] = [
     Chip {
+        group: Group::Text,
         label: tx("Summarize document"),
         prompt: "Summarize the document: the key points first, then the important figures, names and dates. Keep it short.",
         needs: Needs::Document,
     },
     Chip {
-        label: tx("Improve writing"),
-        prompt: "Improve the writing of the document: clearer, tighter and more natural, without changing the meaning or the Markdown structure. Give the improved text, then a short list of what you changed.",
+        group: Group::Text,
+        label: tx("Rewrite text"),
+        prompt: "Rewrite the text of the document so it reads clearer and more natural, keeping the meaning, the facts and the Markdown structure. Give the rewritten text, then a short list of what you changed.",
         needs: Needs::Document,
     },
     Chip {
-        label: tx("Extract key info"),
-        prompt: "Extract the key information from the document as a short list: people and organisations, dates, amounts, decisions and open actions.",
+        group: Group::Text,
+        label: tx("Simplify text"),
+        prompt: "Simplify the text of the document: shorter sentences and plain words that anyone can follow, without losing the meaning. Keep the Markdown structure.",
         needs: Needs::Document,
     },
     Chip {
-        label: tx("Explain simply"),
-        prompt: "Explain the document in simple words that anyone can follow, in a few short paragraphs, without jargon.",
+        group: Group::Text,
+        label: tx("Expand content"),
+        prompt: "Expand the content of the document: develop thin parts with more detail, examples and explanation, in the same voice and Markdown structure. Do not invent facts; mark places where a fact is needed with [to add].",
         needs: Needs::Document,
     },
     Chip {
-        label: tx("Generate outline"),
-        prompt: "Generate an outline of the document as nested Markdown headings or bullets, suitable as a table of contents.",
-        needs: Needs::Document,
-    },
-    Chip {
-        label: tx("Proofread & fix"),
+        group: Group::Text,
+        label: tx("Proofread document"),
         prompt: "Proofread the document. List every spelling, grammar and punctuation mistake with its fix, then give the corrected text.",
         needs: Needs::Document,
     },
     Chip {
-        label: tx("Brainstorm ideas"),
-        prompt: "Brainstorm ideas with me. If the document gives a topic, use it; otherwise ask me what the topic is and wait for my answer. Give ten varied ideas, one line each.",
-        needs: Needs::Nothing,
-    },
-    Chip {
-        label: tx("Adapt tone"),
-        prompt: "Ask me which tone I want (for example formal, friendly, persuasive or neutral), and wait for my answer. Then rewrite the document in that tone, keeping the meaning and the Markdown structure.",
+        group: Group::Text,
+        label: tx("Generate summary"),
+        prompt: "Write a summary of the document as one short paragraph (at most 120 words) that can be placed at the top of it.",
         needs: Needs::Document,
     },
     Chip {
-        label: tx("Paraphrase"),
-        prompt: "Paraphrase the document in different words while keeping the meaning, the facts and the Markdown structure.",
+        group: Group::Text,
+        label: tx("Translate text"),
+        prompt: "Translate the document and keep its Markdown formatting. Ask me which language, and wait for my answer.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Text,
+        label: tx("Create table of contents"),
+        prompt: "Create a table of contents for the document as a nested Markdown list of its headings, each linking to its heading with a Markdown anchor link.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Text,
+        label: tx("Suggest title/subtitle"),
+        prompt: "Suggest five titles for the document, each with a matching subtitle, and say in one line which one you would choose and why.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Text,
+        label: tx("Highlight key points"),
+        prompt: "Highlight the key points of the document: give the five to ten most important sentences or facts, and show how to mark them in the text with **bold** or ==highlight==.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Spreadsheet,
+        label: tx("Generate formula"),
+        prompt: "Ask me what the formula must calculate and which cells or columns it uses, and wait for my answer. Then give the formula (spreadsheet notation, as used in this Markdown sheet), a one-line explanation, and an example with the result.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Spreadsheet,
+        label: tx("Explain formula"),
+        prompt: "Explain the formulas in the document in plain words, one by one: what each calculates, which cells it reads, and what it returns. If the document has none, ask me for the formula to explain and wait for my answer.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Spreadsheet,
+        label: tx("Analyze dataset"),
+        prompt: "Analyze the tables in the document: describe the columns and their types, give totals, averages, minimum and maximum of the number columns, count the rows, and name the notable findings.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Spreadsheet,
+        label: tx("Clean data"),
+        prompt: "Clean the data in the tables: trim spaces, fix inconsistent spelling and capitalization, unify date and number formats, and remove exact duplicate rows. Give the cleaned table in Markdown, then list every change you made.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Spreadsheet,
+        label: tx("Detect outliers"),
+        prompt: "Detect outliers in the number columns of the tables. For each column say which method you used, list the rows that stand out with their values, and say whether they look like mistakes or real extremes.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Spreadsheet,
+        label: tx("Identify trends"),
+        prompt: "Identify the trends in the data: what rises, falls or stays flat over time or across rows, how strong it is, and what could explain it. Mention seasonal patterns when there are any.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Spreadsheet,
+        label: tx("Generate chart"),
+        prompt: "Suggest the best chart for the data and write it as a code block the editor can draw (a Vega-Lite, Chart.js or Mermaid block), with the data of the table inside. Explain in one line why this chart fits.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Spreadsheet,
+        label: tx("Generate pivot table"),
+        prompt: "Build a pivot table from the data: ask me which column to group by and which to total, and wait for my answer. If I say you may choose, pick the most useful grouping. Give the result as a Markdown table with totals.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Spreadsheet,
+        label: tx("Fill missing values"),
+        prompt: "Find the empty cells in the tables and propose a value for each (for example the mean, the median, the most frequent value, or a value implied by the other rows), saying which and why. Give the completed table in Markdown, and mark the filled cells in italics.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Slides,
+        label: tx("Create presentation outline"),
+        prompt: "Create an outline for a presentation based on the document: the title slide, then each slide as a heading with three to five bullets, and a closing slide.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Slides,
+        label: tx("Generate slide titles"),
+        prompt: "Generate a clear, specific title for every slide of the presentation, as a numbered list. Prefer titles that state the message of the slide over topic labels.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Slides,
+        label: tx("Create slide bullets"),
+        prompt: "Write the bullets for each slide of the presentation: three to five short bullets per slide, no full sentences when a phrase will do. Keep the slide markers of the document.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Slides,
+        label: tx("Suggest slide structure"),
+        prompt: "Suggest a structure for the presentation: the order of the slides, what each one is for, and where to add a section break, a quote or a summary. Say which slides could be merged or cut.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Slides,
+        label: tx("Create conclusion slide"),
+        prompt: "Create a conclusion slide for the presentation: a title, three key takeaways and a clear next step or call to action, written as a Markdown slide.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Slides,
+        label: tx("Rewrite slide"),
+        prompt: "Rewrite the slide I am looking at, or ask me which slide if it is not clear, and wait for my answer. Make it sharper and easier to read in a few seconds, and keep its slide marker.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Slides,
+        label: tx("Add speaker notes"),
+        prompt: "Write speaker notes for every slide: two to four sentences that say what to tell the audience, with the timing in minutes. Put each in a Markdown notes block under its slide.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Slides,
+        label: tx("Suggest visual elements"),
+        prompt: "For each slide suggest a visual element that supports it: a chart, diagram, picture, icon or table. Say what it shows, and give the Markdown or diagram code when it is a chart or diagram.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Slides,
+        label: tx("Simplify slide"),
+        prompt: "Simplify the slides: cut every slide to one idea, at most four short bullets, and move the detail into the speaker notes. Give the simplified slides in Markdown.",
+        needs: Needs::Document,
+    },
+    Chip {
+        group: Group::Slides,
+        label: tx("Create storytelling flow"),
+        prompt: "Turn the presentation into a story: a hook, the problem, the turning point, the solution and the call to action. Say which slide goes where, what to rewrite, and what bridging line connects each slide to the next.",
         needs: Needs::Document,
     },
 ];
@@ -550,7 +715,7 @@ mod tests {
 
     #[test]
     fn the_prompts_are_all_there_and_the_ai_tools_have_prompts_or_say_why_not() {
-        assert_eq!(CHIPS.len(), 9);
+        assert_eq!(CHIPS.len(), 29);
         assert!(CHIPS.iter().all(|c| c.prompt.len() > 40 && !c.label.is_empty()));
         for title in [
             "Translate Document",

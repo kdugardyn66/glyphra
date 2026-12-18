@@ -79,7 +79,7 @@ pub fn HomePage() -> Element {
                                     }
                                 },
                                 span { class: "c-name",
-                                    span { class: "file-ico" }
+                                    span { class: "file-ico", Icon { name: file_icon(&row.ext), size: 26 } }
                                     span { class: "stem", "{row.stem}" }
                                     span { class: "ext", "{row.ext}" }
                                     if pinned {
@@ -137,5 +137,16 @@ pub fn HomePage() -> Element {
                 }
             }
         }
+    }
+}
+
+/// The icon of a file by its type: standard Markdown, document, spreadsheet or presentation
+/// (the same pictures as the File ribbon's Open recent list).
+fn file_icon(ext: &str) -> &'static str {
+    match ext.trim_start_matches('.').to_ascii_lowercase().as_str() {
+        "mds" | "mts" => "file-mds",
+        "mdp" | "mtp" => "file-mdp",
+        "mdd" | "mdt" | "mtd" | "mtt" => "file-mdd",
+        _ => "file-md",
     }
 }

@@ -6,7 +6,7 @@ use crate::icons::Icon;
 use crate::pick::{Pick, PickItem};
 use crate::shell::run;
 use dioxus::prelude::*;
-use gl_core::chat::{self, Role};
+use gl_core::chat::{self, Group, Role};
 use gl_core::{AppModel, Command, NoticeKind, SettingsSection, Step, t, tr};
 
 /// The last entry of the model list: connect another model or provider.
@@ -18,6 +18,7 @@ enum Menu {
     History,
     Context,
     Tools,
+    Topics,
 }
 
 fn unix_now() -> u64 {
@@ -35,7 +36,7 @@ pub fn AiPanel() -> Element {
     let mut model = use_context::<Signal<AppModel>>();
     let mut menu = use_signal(|| None::<Menu>);
     let mut draft = use_signal(String::new);
-    let (choices, has_model, chat, busy, error, expanded, use_doc, doc_name, files, chats) = {
+    let (choices, has_model, chat, busy, error, expanded, use_doc, doc_name, files, chats, group, tab_id) = {
         let m = model.read();
         (
             m.model_choices(),
@@ -48,6 +49,8 @@ pub fn AiPanel() -> Element {
             m.active_tab.and_then(|i| m.tabs.get(i)).map(|t| t.title.clone()),
             m.chat_files.clone(),
             m.chats.clone(),
+            m.chat_group(),
+            m.active_tab.and_then(|i| m.tabs.get(i)).map(|t| t.id),
         )
     };
     let current = choices.iter().find(|c| c.current).map(|c| format!("{}::{}", c.provider, c.model)).unwrap_or_default();
@@ -132,6 +135,17 @@ pub fn AiPanel() -> Element {
                                     div { class: "msg-text", "{shown}" }
                                     if !is_user {
                                         button { class: "icon-btn msg-copy", title: t("Copy"), onclick: move |_| copy(text.clone()), Icon { name: "copy", size: 15 } }
+                                        if let Some(id) = tab_id {
+                                            {
+                                                let (a, b) = (text.clone(), text.clone());
+                                                rsx! {
+                                                    div { class: "msg-actions",
+                                                        button { class: "link", title: t("Put the answer into the document at the cursor (it replaces what is selected)"), onclick: move |_| crate::editor::apply(id, "insert", &a), {t("Insert")} }
+                                                        button { class: "link", title: t("Replace the whole document with the answer (Undo brings it back)"), onclick: move |_| crate::editor::apply(id, "replace-all", &b), {t("Replace document")} }
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -160,11 +174,7 @@ pub fn AiPanel() -> Element {
                     }
                     p { {t("Your AI Chat for documents")} }
                 }
-                div { class: "chips",
-                    for (i , chip) in chat::CHIPS.iter().enumerate() {
-                        button { key: "{chip.label}", class: "chip", disabled: busy, onclick: move |_| run(model, Command::ChatChip(i)), {t(chip.label)} }
-                    }
-                }
+                Topics { group, busy, on_pick: move |_| {} }
             }
             div { class: "composer",
                 if menu() == Some(Menu::Context) {
@@ -186,6 +196,12 @@ pub fn AiPanel() -> Element {
                             span { class: "check" }
                             {t("Attach a file…")}
                         }
+                    }
+                }
+                if menu() == Some(Menu::Topics) {
+                    div { class: "menu-backdrop", onclick: move |_| menu.set(None) }
+                    div { class: "chat-menu up topics-menu",
+                        Topics { group, busy, on_pick: move |_| menu.set(None) }
                     }
                 }
                 if menu() == Some(Menu::Tools) {
@@ -283,6 +299,12 @@ pub fn AiPanel() -> Element {
                     }
                     button {
                         class: "icon-btn",
+                        title: t("Topics"),
+                        onclick: move |_| menu.set(if menu() == Some(Menu::Topics) { None } else { Some(Menu::Topics) }),
+                        Icon { name: "sparkles", size: 18 }
+                    }
+                    button {
+                        class: "icon-btn",
                         title: t("Tools"),
                         onclick: move |_| menu.set(if menu() == Some(Menu::Tools) { None } else { Some(Menu::Tools) }),
                         Icon { name: "terminal", size: 18 }
@@ -305,6 +327,40 @@ pub fn AiPanel() -> Element {
                 }
             }
             div { class: "ai-foot", {t("AI Chat can make mistakes. Check important info.")} }
+        }
+    }
+}
+
+/// The topics of the chat window: a switch between Text, Spreadsheet and Slides, and the
+/// topics of the group in front.
+#[component]
+fn Topics(group: Group, busy: bool, on_pick: EventHandler<()>) -> Element {
+    let model = use_context::<Signal<AppModel>>();
+    rsx! {
+        div { class: "topic-groups", role: "tablist",
+            for g in Group::ALL {
+                button {
+                    key: "{g.label()}",
+                    role: "tab",
+                    class: if g == group { "topic-group on" } else { "topic-group" },
+                    onclick: move |_| run(model, Command::SetChatGroup(g)),
+                    {t(g.label())}
+                }
+            }
+        }
+        div { class: "chips",
+            for (i , chip) in chat::CHIPS.iter().enumerate().filter(|(_, c)| c.group == group) {
+                button {
+                    key: "{chip.label}",
+                    class: "chip",
+                    disabled: busy,
+                    onclick: move |_| {
+                        run(model, Command::ChatChip(i));
+                        on_pick.call(());
+                    },
+                    {t(chip.label)}
+                }
+            }
         }
     }
 }

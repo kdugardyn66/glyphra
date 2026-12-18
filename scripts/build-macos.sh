@@ -136,6 +136,90 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.productivity</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key><string>Glyphra Markdown document</string>
+      <key>CFBundleTypeExtensions</key><array><string>mdd</string></array>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Owner</string>
+      <key>LSItemContentTypes</key><array><string>app.glyphra.mdd</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Glyphra Markdown document template</string>
+      <key>CFBundleTypeExtensions</key><array><string>mtd</string></array>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Owner</string>
+      <key>LSItemContentTypes</key><array><string>app.glyphra.mtd</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Glyphra Markdown spreadsheet</string>
+      <key>CFBundleTypeExtensions</key><array><string>mds</string></array>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Owner</string>
+      <key>LSItemContentTypes</key><array><string>app.glyphra.mds</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Glyphra Markdown spreadsheet template</string>
+      <key>CFBundleTypeExtensions</key><array><string>mts</string></array>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Owner</string>
+      <key>LSItemContentTypes</key><array><string>app.glyphra.mts</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Glyphra Markdown presentation</string>
+      <key>CFBundleTypeExtensions</key><array><string>mdp</string></array>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Owner</string>
+      <key>LSItemContentTypes</key><array><string>app.glyphra.mdp</string></array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key><string>Glyphra Markdown presentation template</string>
+      <key>CFBundleTypeExtensions</key><array><string>mtp</string></array>
+      <key>CFBundleTypeRole</key><string>Editor</string>
+      <key>LSHandlerRank</key><string>Owner</string>
+      <key>LSItemContentTypes</key><array><string>app.glyphra.mtp</string></array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key><string>app.glyphra.mdd</string>
+      <key>UTTypeDescription</key><string>Glyphra Markdown document</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>mdd</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>app.glyphra.mtd</string>
+      <key>UTTypeDescription</key><string>Glyphra Markdown document template</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>mtd</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>app.glyphra.mds</string>
+      <key>UTTypeDescription</key><string>Glyphra Markdown spreadsheet</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>mds</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>app.glyphra.mts</string>
+      <key>UTTypeDescription</key><string>Glyphra Markdown spreadsheet template</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>mts</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>app.glyphra.mdp</string>
+      <key>UTTypeDescription</key><string>Glyphra Markdown presentation</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>mdp</string></array></dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key><string>app.glyphra.mtp</string>
+      <key>UTTypeDescription</key><string>Glyphra Markdown presentation template</string>
+      <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+      <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>mtp</string></array></dict>
+    </dict>
+  </array>
   <key>NSHumanReadableCopyright</key><string>© $YEAR Kris Dugardyn. MIT OR Apache-2.0.</string>
 </dict>
 </plist>

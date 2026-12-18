@@ -4,6 +4,18 @@ use dioxus::prelude::*;
 
 fn paths(name: &str) -> &'static str {
     match name {
+        "file-md" => {
+            r#"<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M8.5 17v-5l1.75 2 1.75-2v5M15 12v5m-1.3-1.3L15 17l1.3-1.3"/>"#
+        }
+        "file-mdd" => {
+            r#"<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 10.5h6" stroke-width="2.4"/><path d="M9 14h6M9 17h4"/>"#
+        }
+        "file-mds" => {
+            r#"<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><rect x="8.5" y="11" width="7" height="7" rx=".5"/><path d="M8.5 13.3h7M8.5 15.7h7M12 11v7"/>"#
+        }
+        "file-mdp" => {
+            r#"<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><rect x="8" y="10.5" width="8" height="5.5" rx=".6"/><path d="M12 16v2m-2 0h4"/>"#
+        }
         "home" => r#"<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 10v10h4.5v-6h4v6h4.5V10"/>"#,
         "folder-open" => {
             r#"<path d="M3 18.5V7.5A2.5 2.5 0 0 1 5.5 5H9l2 2h6.5A2.5 2.5 0 0 1 20 9.5V11"/><path d="M3.5 19 6 12h15l-2.6 6.4a1.5 1.5 0 0 1-1.4 1.1H5a1.5 1.5 0 0 1-1.5-.5z"/>"#

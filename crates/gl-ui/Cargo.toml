@@ -15,3 +15,5 @@ dioxus = { version = "0.7", features = ["desktop"] }
 tokio = { version = "1", features = ["rt", "time"] }
 rfd = "0.15"
 ureq = { version = "2", features = ["native-certs"] }
+gl-editor.workspace = true
+serde_json.workspace = true

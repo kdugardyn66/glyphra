@@ -1,0 +1,30 @@
+[package]
+name = "gl-editor"
+description = "MdCraft's Markdown editor engine inside Glyphra: renderer, local server and the editor interface"
+version.workspace = true
+edition = "2021"
+license.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+build = "build.rs"
+
+[dependencies]
+gl-templates.workspace = true
+comrak.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+flate2.workspace = true
+ureq.workspace = true
+diffy.workspace = true
+gl-package.workspace = true
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(unix)'.dependencies]
+libc.workspace = true
+
+[build-dependencies]
+flate2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+zip = { version = "2", default-features = false, features = ["deflate"] }

@@ -19,6 +19,24 @@ pub enum Kind {
 impl Kind {
     pub const ALL: [Kind; 3] = [Kind::Document, Kind::Spreadsheet, Kind::Presentation];
 
+    /// The kind as a word for lists ("document").
+    pub fn singular(self) -> &'static str {
+        match self {
+            Kind::Document => "document",
+            Kind::Presentation => "presentation",
+            Kind::Spreadsheet => "spreadsheet",
+        }
+    }
+
+    /// The kind as a label (an English key for the translations).
+    pub fn singular_label(self) -> &'static str {
+        match self {
+            Kind::Document => "Document",
+            Kind::Presentation => "Presentation",
+            Kind::Spreadsheet => "Spreadsheet",
+        }
+    }
+
     /// Tab title on the Templates page.
     pub fn plural(self) -> &'static str {
         match self {
@@ -376,13 +394,28 @@ static TEMPLATES: &[Template] = &[
     ),
 ];
 
-/// Every template: documents, presentations and spreadsheets.
-pub fn all() -> &'static [Template] {
+static LIBRARY: std::sync::RwLock<Option<&'static [Template]>> = std::sync::RwLock::new(None);
+
+/// Replaces the standard templates by those found in the shared templates folder of the computer
+/// (`None`: the ones built into the app are used again). The list is kept for the rest of the run.
+pub fn set_library(list: Option<Vec<Template>>) {
+    if let Ok(mut l) = LIBRARY.write() {
+        *l = list.map(|v| &*Box::leak(v.into_boxed_slice()));
+    }
+}
+
+/// The templates built into the app: the catalogue the shared folder is made from.
+pub fn built_in() -> &'static [Template] {
     TEMPLATES
 }
 
+/// Every template: documents, presentations and spreadsheets.
+pub fn all() -> &'static [Template] {
+    LIBRARY.read().ok().and_then(|l| *l).unwrap_or(TEMPLATES)
+}
+
 pub fn get(id: &str) -> Option<&'static Template> {
-    TEMPLATES.iter().find(|t| t.id.eq_ignore_ascii_case(id.trim()))
+    all().iter().find(|t| t.id.eq_ignore_ascii_case(id.trim()))
 }
 
 /// The distinct values of a filter, sorted: `categories()` and `purposes()`.
@@ -399,7 +432,7 @@ pub fn languages() -> Vec<&'static str> {
 }
 
 fn distinct(f: impl Fn(&'static Template) -> &'static str) -> Vec<&'static str> {
-    let mut v: Vec<_> = TEMPLATES.iter().map(f).collect();
+    let mut v: Vec<_> = all().iter().map(f).collect();
     v.sort();
     v.dedup();
     v
@@ -418,7 +451,7 @@ pub struct Filter {
 /// Templates matching the filter, in catalogue order.
 pub fn filter(f: &Filter) -> Vec<&'static Template> {
     let words: Vec<String> = f.query.split_whitespace().map(fold).collect();
-    TEMPLATES
+    all()
         .iter()
         .filter(|t| f.kind.is_none_or(|k| k == t.kind))
         .filter(|t| f.category.is_empty() || t.category == f.category)
@@ -429,6 +462,11 @@ pub fn filter(f: &Filter) -> Vec<&'static Template> {
             words.iter().all(|w| hay.contains(w.as_str()))
         })
         .collect()
+}
+
+/// Templates whose name, id, description or keywords contain every word of `query`.
+pub fn search(query: &str) -> Vec<&'static Template> {
+    filter(&Filter { query: query.to_string(), ..Filter::default() })
 }
 
 /// Lowercase without the accents people don't type (`résumé` → `resume`).
@@ -490,6 +528,18 @@ pub fn fill(text: &str, vars: &Vars) -> String {
     out
 }
 
+/// The name of the file of a template: its name with the characters a file name cannot have replaced.
+pub fn file_name_of(name: &str) -> String {
+    let n: String =
+        name.chars().map(|c| if matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|' | '\0') { '-' } else { c }).collect();
+    n.trim().to_string()
+}
+
+/// Whether a template file with this name (without the extension) is one of the standard templates of the app.
+pub fn is_standard_file(stem: &str) -> bool {
+    built_in().iter().any(|t| file_name_of(t.name) == stem)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -547,6 +597,13 @@ mod tests {
         for k in Kind::ALL {
             assert!(all().iter().any(|t| t.kind == k), "{k:?} has none");
         }
+    }
+
+    #[test]
+    fn search_folds_accents() {
+        assert_eq!(search("resume").first().map(|t| t.id), Some("resume"));
+        assert_eq!(search("cv").first().map(|t| t.id), Some("resume"));
+        assert_eq!(search("").len(), all().len());
     }
 
     #[test]

@@ -70,6 +70,29 @@ pub const SECTIONS: [Section; 4] = [
     },
 ];
 
+/// The catalogue for the editor's AI Tools pane (the page of a document asks for it): the groups,
+/// with every title and description in the language of the app.
+pub fn catalogue() -> serde_json::Value {
+    serde_json::Value::Array(
+        SECTIONS
+            .iter()
+            .map(|sec| {
+                serde_json::json!({
+                    "title": t(sec.title),
+                    "accent": sec.accent,
+                    "letter": sec.letter,
+                    "tools": sec.tools.iter().map(|(title, desc)| serde_json::json!({
+                        "key": title,
+                        "title": t(title),
+                        "desc": t(desc),
+                        "runs": chat::tool(title).is_some(),
+                    })).collect::<Vec<_>>(),
+                })
+            })
+            .collect(),
+    )
+}
+
 #[component]
 pub fn AiToolsPage() -> Element {
     let mut model = use_context::<Signal<AppModel>>();
@@ -103,6 +126,12 @@ pub fn AiToolsPage() -> Element {
             }
         }
     }
+}
+
+/// Whether a section of tools belongs with the topics of `group`: its own kind, and the other tools.
+pub fn fits(accent: &str, group: gl_core::chat::Group) -> bool {
+    use gl_core::chat::Group;
+    matches!((accent, group), ("other", _) | ("doc", Group::Text) | ("sheet", Group::Spreadsheet) | ("slides", Group::Slides))
 }
 
 #[cfg(test)]

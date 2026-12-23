@@ -12,6 +12,29 @@
     callout: () => MD.callouts.map((c) => ({ label: c.name, icon: 'callout', sub: c.text, cmd: 'insert.callout', args: { id: c.id }, preview: h('span.md-callout-dot.md-co-' + c.id.toLowerCase()) })),
     code: () => [...MD.codeLanguages.map(([id, name]) => ({ label: name, icon: 'code-block', cmd: 'insert.code', args: { lang: id } })), { sep: true }, { label: 'Python that runs (code chunk)', icon: 'run', cmd: 'insert.code', args: { lang: 'python', run: true, code: 'import math\nprint(f"π ≈ {math.pi:.5f}")' } }],
     math: () => MD.equations.map((q) => (q.inline ? { label: q.name, icon: 'sigma', cmd: 'insert.mathInline', shortcut: 'Mod+Shift+M' } : { label: q.name, icon: 'math', cmd: 'insert.math', args: { tex: q.tex }, sub: q.tex && !q.tex.includes(E.SEL) ? q.tex.replace(/\n/g, ' ').slice(0, 42) : '' })),
+    case: () => [['upper', 'UPPERCASE'], ['lower', 'lowercase'], ['title', 'Capitalize Each Word'], ['sentence', 'Sentence case.'], ['toggle', 'tOGGLE cASE']].map(([mode, label]) => ({ label, icon: 'text-case', cmd: 'format.case', args: { mode } })),
+    badges: () => [['green', 'Green'], ['amber', 'Amber'], ['red', 'Red']].map(([color, label]) => ({ label, cmd: 'format.badge', args: { color }, preview: h('span.md-badge-dot', { style: { background: MD.badges[color]['background-color'], borderColor: MD.badges[color].color } }) }))
+      .concat([{ sep: true }, { label: 'Remove badge', icon: 'x', cmd: 'format.badge', args: { color: 'none' } }]),
+    bullets: (anchor) => { libraryMenu(anchor, 'Bullet library', BULLETS.map((b) => ({ text: b.glyph || '', label: b.label, cmd: 'format.bullet', args: { id: b.id }, none: b.id === 'none' })), [
+      { label: 'Checklist', icon: 'list-check', cmd: 'format.list', args: { kind: 'task' } },
+      { label: 'Define new bullet…', icon: 'plus', cmd: 'format.bullet', args: { id: 'custom' } }]); return null; },
+    numbering: (anchor) => { libraryMenu(anchor, 'Numbering library', NUMBERINGS.map((n) => ({ text: n.sample, label: n.label, cmd: 'format.numbering', args: { id: n.id }, none: n.id === 'none' })), [
+      { label: 'Define new number format…', icon: 'plus', cmd: 'format.numberFormat' },
+      { label: 'Start at…', icon: 'list-number', cmd: 'format.listStart', args: { delim: '.' } }]); return null; },
+    multilevel: (anchor) => { multilevelMenu(anchor); return null; },
+    align: () => [['left', 'Align left', 'align-left'], ['center', 'Align center', 'align-center'], ['right', 'Align right', 'align-right'], ['justify', 'Justify', 'align-justify']].map(([mode, label, icon]) => ({ label, icon, cmd: 'format.align', args: { mode }, checked: (MD.command('format.align').checked || (() => false))({ mode }) })),
+    shading: (anchor) => { colorPicker(anchor, 'shading'); return null; },
+    codeBlock: () => {
+      const lang = (id, name) => ({ label: name, icon: 'code-block', cmd: 'insert.code', args: { lang: id } });
+      const other = (group) => ({ label: 'Other…', icon: 'code-block', run: async () => { const v = await MD.prompt('Code block', group + ' language', ''); if (v && String(v).trim()) MD.run('insert.code', { lang: String(v).trim().toLowerCase().replace(/\s+/g, '-') }); } });
+      return [
+        { label: 'Data', icon: 'file-text', children: [lang('json', 'JSON'), lang('sql', 'SQL'), lang('xml', 'XML'), lang('yaml', 'YAML'), other('Data')] },
+        { label: 'Mobile Development', icon: 'file-text', children: [lang('dart', 'Dart'), lang('kotlin', 'Kotlin'), lang('swift', 'Swift'), other('Mobile development')] },
+        { label: 'Programming language', icon: 'file-text', children: [lang('c', 'C'), lang('cpp', 'C++'), lang('csharp', 'C#'), lang('go', 'Go'), lang('python', 'Python'), lang('java', 'Java'), lang('javascript', 'JavaScript'), lang('php', 'PHP'), lang('rust', 'Rust'), lang('typescript', 'TypeScript'), other('Programming')] },
+        { label: 'Statistical language', icon: 'file-text', children: [lang('fortran', 'Fortran'), lang('julia', 'Julia'), lang('r', 'R'), lang('scala', 'Scala'), other('Statistical')] },
+        { label: 'Other', icon: 'file-text', children: [lang('css', 'CSS'), lang('html', 'HTML'), lang('text', 'Plain text'), lang('bash', 'Shell (Bash)'), other('Other')] },
+      ];
+    },
     fileNew: (anchor) => { fileNewMenu(anchor); return null; },
     fileRecent: (anchor) => { fileRecentMenu(anchor); return null; },
     table: (anchor) => tableGrid(anchor),
@@ -29,6 +52,79 @@
     fontColor: (anchor) => { colorPicker(anchor, 'fontColor'); return null; },
     chem: () => [{ label: '3D molecule (Mol*)', icon: 'molecule', cmd: 'insert.molecule' }, { label: 'Chemical structure (SMILES)', icon: 'molecule', cmd: 'insert.smiles' }, { label: 'Chemical equation', icon: 'math', cmd: 'insert.math', args: { tex: '\\ce{CH4 + 2O2 -> CO2 + 2H2O}' } }],
   };
+
+  // ---- OnlyOffice-like libraries. A list's look is a few CSS properties on the <div> around it
+  // (--md-b1 bullets, --md-n1..3 numbers); a heading numbering is a front matter value (numbered: dec).
+  const BULLETS = [
+    { id: 'none', label: 'None' }, { id: 'disc', glyph: '●', label: 'Filled round bullet' }, { id: 'circle', glyph: '○', label: 'Hollow round bullet' },
+    { id: 'square', glyph: '■', label: 'Filled square bullet' }, { id: 'star', glyph: '✦', label: 'Star bullet' }, { id: 'arrow', glyph: '➢', label: 'Arrow bullet' },
+    { id: 'check', glyph: '✓', label: 'Checkmark bullet' }, { id: 'dash', glyph: '–', label: 'Dash bullet' },
+  ];
+  const NUMBERINGS = [
+    { id: 'none', sample: '', label: 'None' }, { id: 'dec', sample: '1.', label: '1. 2. 3.' }, { id: 'decp', sample: '1)', label: '1) 2) 3)' },
+    { id: 'ua', sample: 'A.', label: 'A. B. C.' }, { id: 'lap', sample: 'a)', label: 'a) b) c)' }, { id: 'la', sample: 'a.', label: 'a. b. c.' },
+    { id: 'lr', sample: 'i.', label: 'i. ii. iii.' }, { id: 'ur', sample: 'I.', label: 'I. II. III.' },
+  ];
+  MD.bulletCss = { disc: null, circle: 'circle', square: 'square', star: "'✦  '", arrow: "'➢  '", check: "'✓  '", dash: "'–  '" };
+  MD.numberCss = { dec: null, decp: 'md-dec-paren', ua: 'md-upper-alpha', la: 'md-lower-alpha', lap: 'md-lower-alpha-paren', lr: 'md-lower-roman', ur: 'md-upper-roman' };
+  const MULTI_LISTS = [
+    { id: 'paren', label: '1) a) i)', lines: ['1) Level 1', 'a) Level 2', 'i) Level 3'] },
+    { id: 'legal', label: '1. 1.1. 1.1.1.', lines: ['1. Level 1', '1.1. Level 2', '1.1.1. Level 3'] },
+    { id: 'bullets', label: '● ○ ■', lines: ['● Level 1', '○ Level 2', '■ Level 3'] },
+    { id: 'arrows', label: '➢ ✓ –', lines: ['➢ Level 1', '✓ Level 2', '– Level 3'] },
+  ];
+  const MULTI_HEADINGS = [
+    { id: 'dec', label: '1 Heading 1 · 1.1 Heading 2 · 1.1.1 Heading 3', lines: ['1 Heading 1', '1.1 Heading 2', '1.1.1 Heading 3'] },
+    { id: 'article', label: 'Article I. Heading 1 · Section 1.01. Heading 2 · (a) Heading 3', lines: ['Article I. Heading 1', 'Section 1.01. Heading 2', '(a) Heading 3'] },
+    { id: 'chapter', label: 'Chapter 1 Heading 1 · 1.1 Heading 2 · 1.1.1 Heading 3', lines: ['Chapter 1 Heading 1', '1.1 Heading 2', '1.1.1 Heading 3'] },
+    { id: 'outline', label: 'I. Heading 1 · A. Heading 2 · 1. Heading 3 · a) Heading 4', lines: ['I. Heading 1', 'A. Heading 2', '1. Heading 3', 'a) Heading 4'] },
+  ];
+  function libraryMenu(anchor, title, cells, extra) {
+    const panel = h('div.md-libs');
+    const grid = h('div.md-lib-grid');
+    for (const c of cells) {
+      const b = h('button.md-lib-cell' + (c.none ? '.md-lib-none' : ''), { title: c.label }, c.none ? MD.icon('x', 18) : h('span', c.text));
+      b.addEventListener('click', () => { MD.closeMenu(); MD.run(c.cmd, c.args); });
+      grid.append(b);
+    }
+    panel.append(h('div.md-menu-header', title), grid, h('div.md-menu-sep'));
+    for (const x of extra) {
+      const b = h('button.md-menu-item', MD.icon(x.icon, 18), h('span.md-menu-label', x.label));
+      b.addEventListener('click', () => { MD.closeMenu(); MD.run(x.cmd, x.args); });
+      panel.append(b);
+    }
+    MD.popup(anchor, panel, { cls: 'md-libs-menu', noFocus: true });
+  }
+  function multilevelMenu(anchor) {
+    const panel = h('div.md-libs.md-libs-wide');
+    const entry = (icon, label, run) => {
+      const b = h('button.md-menu-item', MD.icon(icon, 18), h('span.md-menu-label', label));
+      b.addEventListener('click', () => { MD.closeMenu(); run(); });
+      return b;
+    };
+    const grid = (items, cmd, key) => {
+      const row = h('div.md-ml-grid');
+      for (const m of items) {
+        const b = h('button.md-ml-cell', { title: m.label }, ...m.lines.map((l) => h('span', l)));
+        b.addEventListener('click', () => { MD.closeMenu(); MD.run(cmd, { [key]: m.id }); });
+        row.append(b);
+      }
+      return row;
+    };
+    // 1. a multilevel list: only for the selected list
+    panel.append(h('div.md-menu-header', 'Multilevel list (the selected list)'),
+      entry('x', 'None', () => MD.run('format.multilevelList', { preset: 'plain' })),
+      entry('plus', 'Define new multilevel list…', () => MD.run('format.multilevelDefine')),
+      grid(MULTI_LISTS, 'format.multilevelList', 'preset'));
+    // 2. the numbering of the headings: the whole document, starting with Heading 1
+    panel.append(h('div.md-menu-sep'), h('div.md-menu-header', 'Numbering of the headings (the whole document)'),
+      entry('x', 'None', () => MD.run('format.multilevel', { mode: 'none' })),
+      entry('plus', 'Define new heading numbering…', () => MD.run('format.headingNumberDefine')),
+      grid(MULTI_HEADINGS, 'format.multilevel', 'heading'));
+    MD.popup(anchor, panel, { cls: 'md-libs-menu', noFocus: true });
+  }
+
+  function isOnNumbered() { const v = E.frontMatter().numbered; return v === true || v === 'true' || v === 'yes'; }
 
   // File › New: the blank documents and every template, in a menu
   async function fileNewMenu(anchor) {
@@ -87,8 +183,8 @@
   const PICKERS = {
     highlight: { cmd: 'format.highlight', pref: 'highlightColor', fallback: 'yellow', none: 'No color', title: 'Highlight color' },
     fontColor: { cmd: 'format.color', pref: 'fontColor', fallback: '#C00000', none: 'Automatic', title: 'Font color' },
+    shading: { cmd: 'format.shading', pref: 'shadingColor', fallback: '#E7E6E6', none: 'No color', title: 'Shading' },
   };
-  let colorInput = null; // one hidden <input type=color>, outside the popup (the system panel outlives it)
   function colorPicker(anchor, kind) {
     const P = PICKERS[kind];
     const pick = (color) => { MD.closeMenu(); MD.run(P.cmd, { color }); };
@@ -124,24 +220,23 @@
     };
     const addCustom = (c) => { const list = (MD.pref('customColors') || []).filter((x) => x.toLowerCase() !== c.toLowerCase()); list.unshift(c); MD.setPref('customColors', list.slice(0, 20)); };
     drawCustom();
-    const hex = h('input.md-input.md-colors-hex', { placeholder: '#1F77B4', spellcheck: false, value: /^#/.test(current) ? current : '' });
-    const addHex = () => {
-      let v = hex.value.trim(); if (/^[0-9a-f]{3}([0-9a-f]{3})?$/i.test(v)) v = '#' + v;
-      if (!/^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v) && !(window.CSS && CSS.supports('color', v))) { hex.classList.add('md-bad'); return; }
-      addCustom(v.toUpperCase()); pick(v.toUpperCase());
-    };
-    hex.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addHex(); } });
-    const addBtn = h('button.md-btn.md-colors-add', { title: 'Add this colour to your custom colours and use it' }, 'Add');
-    addBtn.addEventListener('click', addHex);
-    const more = h('button.md-menu-item', MD.icon('palette', 18), h('span.md-menu-label', 'More colors…'));
-    more.addEventListener('click', () => {
-      if (!colorInput) { colorInput = h('input', { type: 'color', style: { position: 'fixed', left: '-100px', top: '0', opacity: '0' } }); document.body.append(colorInput); }
-      colorInput.value = /^#[0-9a-f]{6}$/i.test(current) ? current : '#ff0000';
-      colorInput.onchange = () => { const c = colorInput.value.toUpperCase(); addCustom(c); MD.run(P.cmd, { color: c }); };
+    const apply = (c) => { c = c.toUpperCase(); addCustom(c); MD.run(P.cmd, { color: c }); };
+    // custom colour: the web view of macOS and Linux has no system colour window, so Glyphra draws its own
+    const more = h('button.md-menu-item', MD.icon('palette', 18), h('span.md-menu-label', 'Custom color…'));
+    more.addEventListener('click', async () => {
       MD.closeMenu();
-      colorInput.click();
+      const c = await MD.colorDialog(/^#[0-9a-f]{6}$/i.test(current) ? current : '#FF0000');
+      if (c) apply(c);
     });
-    panel.append(h('div.md-colors-label', 'Custom colors'), custom, h('div.md-colors-hexrow', hex, addBtn), h('div.md-menu-sep'), more);
+    // the pipette: the eyedropper of the web view where it has one, else click any colour in the window
+    const pipette = h('button.md-menu-item', MD.icon('pipette', 18), h('span.md-menu-label', 'Pipette'));
+    pipette.addEventListener('click', async () => {
+      MD.closeMenu();
+      if (window.EyeDropper) { try { apply((await new window.EyeDropper().open()).sRGBHex); return; } catch (e) { return; } }
+      const c = await MD.pickColor(kind === 'fontColor');
+      if (c) apply(c);
+    });
+    panel.append(h('div.md-colors-label', 'Custom colors'), custom, h('div.md-menu-sep'), pipette, more);
     MD.popup(anchor, panel, { cls: 'md-colors-menu', noFocus: true });
   }
 
@@ -274,13 +369,15 @@
   const i = (cmd, extra) => Object.assign({ cmd, size: 'icon' }, extra || {});
   const TABS = [
     { id: 'home', label: 'Home', groups: [
-      { label: 'Clipboard', items: [L('edit.paste'), { col: [s('edit.cut'), s('edit.copy'), s('format.clear', { label: 'Clear formatting' })] }] },
+      { label: 'Clipboard', cls: 'md-grp-clipboard', items: [{ rows: [[s('edit.cut'), s('edit.copy')], [s('edit.paste'), s('format.clear', { label: 'Clear style' })]] }] },
       { label: 'Font', items: [{ rows: [
-        [{ widget: 'fontFamily' }, { widget: 'fontSize' }, i('format.grow'), i('format.shrink')],
-        [i('format.bold'), i('format.italic'), i('format.underline'), i('format.strike'), i('format.code'), i('format.sub'), i('format.sup'), i('format.highlight', { menu: 'highlight' }), i('format.color', { menu: 'fontColor' }), i('format.clear')]] }] },
-      { label: 'Paragraph', items: [{ rows: [[i('format.bullets'), i('format.numbering'), i('format.checklist'), i('format.outdent'), i('format.indent')], [i('format.quote'), i('insert.hr'), i('insert.callout', { menu: 'callout' }), i('insert.code', { menu: 'code' })]] }] },
+        [{ widget: 'fontFamily' }, { widget: 'fontSize' }, i('format.grow'), i('format.shrink'), i('format.case', { menu: 'case', dropOnly: true })],
+        [i('format.bold'), i('format.italic'), i('format.underline'), i('format.strike'), i('format.code'), i('format.sub'), i('format.sup'), i('format.badge', { menu: 'badges', dropOnly: true }), i('format.highlight', { menu: 'highlight' }), i('format.color', { menu: 'fontColor' })]] }] },
+      { label: 'Paragraph', items: [{ rows: [
+        [i('format.bullets', { menu: 'bullets' }), i('format.numbering', { menu: 'numbering' }), i('format.multilevel', { menu: 'multilevel', dropOnly: true }), i('format.outdent'), i('format.indent')],
+        [i('format.align', { menu: 'align', dropOnly: true, icon: 'align-left', tip: 'Alignment' }), i('format.shading', { menu: 'shading', dropOnly: true }), i('format.quote'), i('insert.hr'), i('insert.callout', { menu: 'callout' }), i('insert.code', { menu: 'codeBlock', args: { lang: 'text' } })]] }] },
       { label: 'Styles', items: [{ gallery: 'styles' }] },
-      { label: 'Editing', items: [{ col: [s('edit.find'), s('edit.replace'), s('edit.selectAll')] }] },
+      { label: 'Editing', items: [L('edit.findReplace')] },
     ] },
     { id: 'insert', label: 'Insert', groups: [
       { label: 'Pages', items: [{ col: [s('insert.cover'), s('insert.pagebreak'), s('insert.toc')] }] },
@@ -344,13 +441,14 @@
     const c = MD.command(it.cmd);
     if (!c) { console.warn('ribbon: no command', it.cmd); return null; }
     const label = it.label || c.label;
-    const tip = (c.label + (c.key ? ' (' + MD.keyLabel(c.key) + ')' : '')).replace(/…$/, '');
+    const tip = (it.tip || c.label + (c.key ? ' (' + MD.keyLabel(c.key) + ')' : '')).replace(/…$/, '');
     const b = h('button.md-rb.md-rb-' + it.size, { title: tip, dataset: { cmd: it.cmd } });
     if (it.args) b.dataset.args = JSON.stringify(it.args);
     const iconSize = it.size === 'large' ? 30 : 18;
-    if (it.size === 'large') b.append(MD.icon(c.icon, iconSize), h('span.md-rb-label', label, it.menu ? h('span.md-caret', MD.icon('caret', 12)) : null));
-    else if (it.size === 'small') { b.append(MD.icon(c.icon, iconSize), h('span.md-rb-label', label)); if (it.menu) b.append(h('span.md-caret', MD.icon('caret', 12))); }
-    else b.append(MD.icon(c.icon, iconSize));
+    const icon = it.icon || c.icon;
+    if (it.size === 'large') b.append(MD.icon(icon, iconSize), h('span.md-rb-label', label, it.menu ? h('span.md-caret', MD.icon('caret', 12)) : null));
+    else if (it.size === 'small') { b.append(MD.icon(icon, iconSize), h('span.md-rb-label', label)); if (it.menu) b.append(h('span.md-caret', MD.icon('caret', 12))); }
+    else { b.append(MD.icon(icon, iconSize)); if (it.menu && it.dropOnly) { b.append(h('span.md-caret', MD.icon('caret', 10))); b.classList.add('md-rb-dd'); } }
     if (it.menu && it.dropOnly) {
       b.dataset.menu = it.menu;
       return b;
@@ -368,9 +466,25 @@
 
   function gallery(kind) {
     const g = h('div.md-gallery.md-gallery-' + kind, { dataset: { gallery: kind } });
+    if (kind !== 'styles') g.addEventListener('wheel', (e) => { if (e.deltaY && !e.deltaX) { g.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
     if (kind === 'styles') {
-      const styles = [['format.normal', 'Normal', 'p'], ['format.h1', 'Heading 1', 'h1'], ['format.h2', 'Heading 2', 'h2'], ['format.h3', 'Heading 3', 'h3'], ['format.h4', 'Heading 4', 'h4'], ['format.quote', 'Quote', 'q'], ['format.code', 'Code', 'c']];
+      const styles = [['format.normal', 'Normal', 'p'], ['format.h1', 'Heading 1', 'h1'], ['format.h2', 'Heading 2', 'h2'], ['format.h3', 'Heading 3', 'h3'], ['format.h4', 'Heading 4', 'h4'], ['format.h5', 'Heading 5', 'h5'], ['format.h6', 'Heading 6', 'h6'], ['format.code', 'Code', 'c'], ['format.quote', 'Quote', 'q'], ['format.title', 'Title', 'title'], ['format.subtitle', 'Subtitle', 'sub']];
+      const more = h('button.md-style-more', { title: 'More styles', hidden: true }, MD.icon('caret', 14));
+      g._more = more;
+      more.addEventListener('click', () => {
+        const hidden = [...g.querySelectorAll('.md-style-tile')].filter((t) => t.hidden).map((t) => t.dataset.cmd);
+        // each hidden style with its sample, as in the gallery
+        const list = h('div.md-menu-list.md-style-list', styles.filter(([cmd]) => hidden.includes(cmd)).map(([cmd, name, tag]) => {
+          const on = !!(MD.command(cmd).checked && MD.command(cmd).checked());
+          const b = h('button.md-menu-item.md-style-item.md-st-' + tag + (on ? '.on' : ''), { title: name }, h('span.md-style-sample', tag === 'c' ? 'AaBb' : 'AaBbCc'), h('span.md-style-name', name));
+          b.addEventListener('mousedown', (e) => e.preventDefault());
+          b.addEventListener('click', () => { MD.closeMenu(); MD.run(cmd); });
+          return b;
+        }));
+        MD.popup(more, list, { noFocus: true });
+      });
       for (const [cmd, name, tag] of styles) g.append(h('button.md-style-tile.md-st-' + tag, { dataset: { cmd }, title: name + (MD.command(cmd).key ? ' (' + MD.keyLabel(MD.command(cmd).key) + ')' : '') }, h('span.md-style-sample', tag === 'c' ? 'AaBb' : 'AaBbCc'), h('span.md-style-name', name)));
+      g.append(more);
     } else if (kind === 'themes' || kind === 'deckThemes') {
       const list = MD.themes.filter((t) => (kind === 'themes' ? t.kind === 'document' : t.kind === 'deck'));
       for (const t of list) {
@@ -390,10 +504,26 @@
     return g;
   }
 
+  // The Styles gallery shows the styles that fit; the rest are in the list after them
+  function fitStyles() {
+    for (const g of ribbon.querySelectorAll('.md-gallery-styles')) {
+      const tiles = [...g.querySelectorAll('.md-style-tile')], more = g._more;
+      tiles.forEach((t) => { t.hidden = false; });
+      more.hidden = true;
+      if (g.scrollWidth <= g.clientWidth + 1) continue;
+      more.hidden = false;
+      const room = g.clientWidth - more.offsetWidth - 8;
+      let used = 0;
+      for (const t of tiles) { used += t.offsetWidth + 4; t.hidden = used > room; }
+    }
+  }
+  addEventListener('resize', fitStyles);
+
   function renderTab(id) {
     const tab = id === 'file' ? FILE_TAB : (TABS.find((t) => t.id === id) || TABS[0]);
     const body = h('div.md-rb-body');
     for (const grp of tab.groups) {
+      if (grp.embeddedOnly && !document.documentElement.classList.contains('md-embedded')) continue;
       const content = h('div.md-rb-content');
       for (const it of grp.items) {
         if (it.gallery) content.append(gallery(it.gallery));
@@ -403,10 +533,11 @@
           ...[['Body', 'docMain'], ['Code', 'docMono'], ['Size', 'docSize']].map(([l, k]) => h('label.md-docfonts-line', h('span', l), fontBox(k)))));
         else content.append(button(it));
       }
-      body.append(h('div.md-rb-group', content, h('div.md-rb-glabel', grp.label)));
+      body.append(h('div.md-rb-group' + (grp.cls ? '.' + grp.cls : ''), content, h('div.md-rb-glabel', grp.label)));
     }
     ribbon.replaceChildren(body);
     MDIcons.fill(ribbon);
+    fitStyles();
     refresh();
   }
 

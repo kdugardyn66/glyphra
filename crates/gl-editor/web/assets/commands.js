@@ -143,7 +143,7 @@
   } });
   C('edit.selectAll', { ...ed, label: 'Select all', icon: 'select-all', run: () => E.selectAll() });
   C('edit.find', { ...ed, label: 'Find…', icon: 'find', key: 'Mod+F', run: () => E.openFind() });
-  C('edit.replace', { ...ed, label: 'Replace…', icon: 'replace', key: MD.isMac ? 'Mod+Alt+F' : 'Mod+H', run: () => E.openReplace() });
+  C('edit.replace', { ...ed, label: 'Replace…', icon: 'replace', key: MD.isMac ? 'Mod+Alt+F' : 'Mod+H', run: () => MD.setPane('find') });
   C('edit.goto', { ...ed, label: 'Go to line…', icon: 'arrow-left', key: 'Mod+G', run: async () => { const v = await MD.prompt('Go to line', 'Line number', String(E.cursorPos().line)); if (v && +v) E.goToLine(+v - 1); } });
   async function clip(t) { try { await navigator.clipboard.writeText(t); } catch (e) { document.execCommand('copy'); } }
 
@@ -197,13 +197,252 @@
   /** The installed fonts ({family, mono, sans, serif, bundled}), from the server, once. */
   let fontsPromise = null;
   MD.fonts = () => (fontsPromise = fontsPromise || MD.api('/api/fonts').then((r) => r.fonts || []).catch(() => { fontsPromise = null; return []; }));
-  C('format.sub', { ...ed, label: 'Subscript', icon: 'subscript', key: 'Mod+=', run: () => E.toggleWrap('~', '~', '2') });
-  C('format.sup', { ...ed, label: 'Superscript', icon: 'superscript', key: 'Mod+Shift+=', run: () => E.toggleWrap('^', '^', '2') });
+  // Title and Subtitle: a block with a font size (and weight / colour); written as HTML so that every
+  // export shows it the same way
+  const PARA_STYLES = { title: { 'font-size': '36px', 'font-weight': '700', 'line-height': '1.15' }, subtitle: { 'font-size': '24px', color: '#6b7280' } };
+  const CLEAR_PARA = { 'font-size': null, 'font-weight': null, 'line-height': null, color: null };
+  const paraStyle = () => { const fs = styleNow().get('font-size'); return fs === '36px' ? 'title' : fs === '24px' && styleNow().get('color') === '#6b7280' ? 'subtitle' : null; };
+  const setPara = (name) => () => { if (paraStyle() === name) E.applyStyle(CLEAR_PARA, { block: true }); else E.applyStyle({ ...CLEAR_PARA, ...PARA_STYLES[name] }, { block: true }); };
+  C('format.title', { ...ed, label: 'Title', icon: 'heading', keywords: 'style document title big', run: setPara('title'), checked: () => paraStyle() === 'title' });
+  C('format.subtitle', { ...ed, label: 'Subtitle', icon: 'heading', keywords: 'style document subtitle', run: setPara('subtitle'), checked: () => paraStyle() === 'subtitle' });
+
+  // Change case, badges, alignment, shading, lists (Home › Font and Paragraph)
+  C('format.case', { ...ed, label: 'Change case', icon: 'text-case', keywords: 'uppercase lowercase capitalize sentence toggle', run: (a) => { if (!E.changeCase((a && a.mode) || 'upper')) MD.toast('Select some text first'); } });
+  const BADGES = {
+    green: { 'background-color': '#dcfce7', color: '#166534', 'border-radius': '999px', padding: '0 .6em', 'font-size': '.85em', 'font-weight': '600' },
+    amber: { 'background-color': '#fef3c7', color: '#92400e', 'border-radius': '999px', padding: '0 .6em', 'font-size': '.85em', 'font-weight': '600' },
+    red: { 'background-color': '#fee2e2', color: '#991b1b', 'border-radius': '999px', padding: '0 .6em', 'font-size': '.85em', 'font-weight': '600' },
+  };
+  MD.badges = BADGES;
+  const badgeNow = () => { const bg = styleNow().get('background-color'), r = styleNow().get('border-radius'); return r === '999px' ? Object.keys(BADGES).find((k) => BADGES[k]['background-color'] === bg) || null : null; };
+  C('format.badge', { ...ed, label: 'Badge', icon: 'badge', keywords: 'status label pill green amber red', run: (a) => {
+    const kind = (a && a.color) || 'green';
+    if (kind === 'none') { E.applyStyle(Object.fromEntries(Object.keys(BADGES.green).map((k) => [k, null]))); return; }
+    E.applyStyle(BADGES[kind] || BADGES.green);
+  }, checked: () => !!badgeNow() });
+  C('format.align', { ...ed, label: 'Alignment', icon: 'align-left', keywords: 'left center right justify', run: (a) => {
+    const mode = (a && a.mode) || 'left';
+    E.applyStyle({ 'text-align': mode === 'left' ? null : mode }, { block: true });
+  }, checked: (a) => (styleNow().get('text-align') || 'left') === ((a && a.mode) || 'left') });
+  C('format.shading', { ...ed, label: 'Shading', icon: 'shading', keywords: 'paragraph background colour color fill', run: (a) => {
+    if (a && a.color !== undefined) {
+      if (a.color !== 'none') MD.setPref('shadingColor', a.color);
+      E.applyStyle({ 'background-color': a.color === 'none' ? null : a.color }, { block: true });
+      return;
+    }
+    E.applyStyle({ 'background-color': MD.pref('shadingColor') || '#E7E6E6' }, { block: true });
+  } });
+  C('format.list', { ...ed, label: 'List', icon: 'list-bullet', hidden: true, run: (a) => E.setList(a || { kind: 'bullet' }) });
+  C('format.listStart', { ...ed, label: 'Numbering starts at…', icon: 'list-number', hidden: true, run: async (a) => {
+    const v = await MD.prompt('Numbering', 'Start at', '1');
+    if (v && /^\d+$/.test(String(v).trim())) E.setList({ kind: 'number', delim: (a && a.delim) || '.', start: +v });
+  } });
+  // Lists get their look from properties on the <div> around the list: --md-b1 (bullet), --md-n1 / n2 / n3 (numbers)
+  const wrapList = (props) => { if (E.restyleList(props)) return; E.selectList(); E.applyStyle({ '--md-ml': null, '--md-ns1': null, '--md-cp1': null, '--md-cs1': null, '--md-n1': null, '--md-n2': null, '--md-n3': null, '--md-b1': null, '--md-b2': null, '--md-b3': null, '--md-legal': null, ...props }, { block: true, reuse: true }); };
+  C('format.bullet', { ...ed, label: 'Bullet library', icon: 'list-bullet', hidden: true, run: async (a) => {
+    let id = (a && a.id) || 'disc', css;
+    if (id === 'custom') {
+      const v = await MD.prompt('Define new bullet', 'Bullet character', '•');
+      if (!v || !String(v).trim()) return;
+      css = "'" + String(v).trim().slice(0, 3).replace(/['";:\\]/g, '') + "  '";
+    } else css = MD.bulletCss[id];
+    E.selectList();
+    if (id === 'none') { E.setList({ kind: 'none' }); return; }
+    E.setList({ kind: 'bullet', marker: '-' });
+    wrapList({ '--md-b1': css || null });
+  } });
+  C('format.numbering', { ...ed, label: 'Numbering', icon: 'list-number', key: 'Mod+Shift+7', keywords: 'list ordered', run: (a) => {
+    if (!a || !a.id) { E.toggleLines('number'); return; }
+    E.selectList();
+    if (a.id === 'none') { E.setList({ kind: 'none' }); return; }
+    E.setList({ kind: 'number', delim: a.id === 'decp' ? ')' : '.' });
+    wrapList({ '--md-n1': MD.numberCss[a.id] || null });
+  }, checked: () => fmt.has('number') });
+  // ---- number formats: a number type (1, i, I, a, A, Greek, Cyrillic, Georgian) inside a text, for Numbering and for every level of a multilevel list
+  const ALPHA = {
+    grl: [...'αβγδεζηθικλμνξοπρστυφχψω'], gru: [...'ΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩ'],
+    cyl: [...'абвгдежзиклмнопрстуфхцчшщэюя'], cyu: [...'АБВГДЕЖЗИКЛМНОПРСТУФХЦЧШЩЭЮЯ'],
+    kal: Array.from({ length: 33 }, (_, i) => String.fromCodePoint(0x10d0 + i)), kau: Array.from({ length: 33 }, (_, i) => String.fromCodePoint(0x1c90 + i)),
+  };
+  const NUMS = [['dec', '1, 2, 3, …', 'decimal'], ['lr', 'i, ii, iii, …', 'lower-roman'], ['ur', 'I, II, III, …', 'upper-roman'], ['la', 'a, b, c, …', 'lower-alpha'], ['ua', 'A, B, C, …', 'upper-alpha'],
+    ['grl', 'α, β, γ, … (Greek)', 'md-a-grl'], ['gru', 'Α, Β, Γ, … (Greek)', 'md-a-gru'], ['cyl', 'а, б, в, … (Cyrillic)', 'md-a-cyl'], ['cyu', 'А, Б, В, … (Cyrillic)', 'md-a-cyu'],
+    ['kal', 'ა, ბ, გ, … (Georgian)', 'md-a-kal'], ['kau', 'Ა, Ბ, Გ, … (Georgian)', 'md-a-kau']];
+  const cssStyle = (id) => NUMS.find((x) => x[0] === id)[2];
+  const cleanText = (v, n) => String(v || '').replace(/['";\\{}]/g, '').slice(0, n);
+  /** "Artikel <type>." -> ['Artikel ', '.'] (without <type> the number comes last) */
+  const splitFormat = (f) => { const t = cleanText(f, 40), k = t.indexOf('<type>'); return k < 0 ? [t, ''] : [t.slice(0, k), t.slice(k + 6)]; };
+  const token = (num) => numText(num, 1);
+  const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const standalone = (t) => new RegExp('(?<![\\p{L}\\p{N}])' + esc(t) + '(?![\\p{L}\\p{N}])', 'u');
+  /** The template of the field text: the first number of the type is replaced by <type>. */
+  const toTemplate = (text, num) => { const t = cleanText(text, 40), m = standalone(token(num)).exec(t); return m ? t.slice(0, m.index) + '<type>' + t.slice(m.index + m[0].length) : t; };
+  const fromTemplate = (tpl, num) => String(tpl).replace('<type>', token(num));
+  const numberFields = (init) => {
+    const num = MD.select(NUMS.map(([id, l]) => [id, l]), init.num);
+    const format = h('input.md-input', { value: fromTemplate(init.format, init.num), placeholder: '1.', spellcheck: false, maxlength: 40 });
+    let last = init.num;
+    // another number type: the first number in the text follows it
+    num.addEventListener('change', () => { format.value = fromTemplate(toTemplate(format.value, last), num.value); last = num.value; });
+    return { num, format, set: (n, tpl) => { num.value = n; last = n; format.value = fromTemplate(tpl, n); }, template: () => toTemplate(format.value, num.value),
+      nodes: [MD.field('Number type', num), MD.field('Number format', format, 'Text before and after the first number, e.g. Artikel 1.')] };
+  };
+  C('format.numberFormat', { ...ed, label: 'Define new number format…', icon: 'list-number', hidden: true, run: async () => {
+    const f = numberFields({ num: 'dec', format: '<type>.' });
+    const v = await MD.dialog({ title: 'Define new number format', body: h('div', ...f.nodes), buttons: [{ label: 'Cancel', value: null }, { label: 'OK', value: () => ({ num: f.num.value, format: f.template() }), primary: true }] });
+    if (!v) return;
+    const [, post] = splitFormat(v.format);
+    E.selectList();
+    E.setList({ kind: 'number', delim: post.trim().startsWith(')') ? ')' : '.' });
+    // the same format on every level
+    wrapList(levelCss(Array.from({ length: LEVELS }, () => ({ ...levelDefaults()[0], num: v.num, format: v.format, follow: 'space' }))));
+  } });
+  // A multilevel list of up to 6 levels: every level has its own number format, position and indent.
+  const LEVELS = 6;
+  const levelDefaults = () => Array.from({ length: LEVELS }, (_, i) => ({ num: ['dec', 'la', 'lr', 'dec', 'la', 'lr'][i], format: '<type>)', include: 0, start: 1, align: 'left', at: 0, indent: 0.64, follow: 'tab' }));
+  const roman = (n, up) => { const r = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']]; let o = ''; for (const [v, t] of r) while (n >= v) { o += t; n -= v; } return up ? o.toUpperCase() : o; };
+  const alpha = (n, letters) => { let o = ''; const m = letters.length; while (n > 0) { n--; o = letters[n % m] + o; n = Math.floor(n / m); } return o; };
+  const LAT = [...'abcdefghijklmnopqrstuvwxyz'], LATU = LAT.map((c) => c.toUpperCase());
+  const numText = (num, n) => (num === 'lr' ? roman(n, false) : num === 'ur' ? roman(n, true) : num === 'la' ? alpha(n, LAT) : num === 'ua' ? alpha(n, LATU) : ALPHA[num] ? alpha(n, ALPHA[num]) : String(n));
+  MD.numText = numText;
+  MD.numIdOf = (style) => (NUMS.find((x) => x[2] === style) || NUMS[0])[0];
+  const levelLabel = (L, idx) => {
+    const me = L[idx], [pre, post] = splitFormat(me.format);
+    let t = '';
+    for (let j = me.include; j > 0 && j < idx + 1; j++) t += numText(L[j - 1].num, L[j - 1].start) + '.';
+    return pre + t + numText(me.num, me.start) + post;
+  };
+  const levelCss = (L) => {
+    const css = { '--md-ml': '1', '--md-n1': null, '--md-b1': null, '--md-legal': null, '--md-ns1': null };
+    L.forEach((me, idx) => {
+      const k = idx + 1, q = (t) => "'" + t + "'";
+      const [pre, post] = splitFormat(me.format);
+      let expr = pre ? q(pre) + ' ' : '';
+      for (let j = me.include; j > 0 && j < k; j++) expr += 'counter(ml' + j + ', ' + cssStyle(L[j - 1].num) + ") '.' ";
+      expr = me.glyph ? q(me.glyph + ' ') : expr + 'counter(ml' + k + ', ' + cssStyle(me.num) + ') ' + q(post + ' ');
+      css['--md-m' + k] = expr;
+      const dflt = (name, v, def) => { css[name + k] = v === def ? null : v; };
+      dflt('--md-s', String(Math.max(0, me.start - 1)), '0');
+      const tab = me.follow === 'tab';
+      const boxWidth = Math.max(0, me.indent - me.at);
+      dflt('--md-lp', me.indent + 'cm', '0.64cm');
+      dflt('--md-bl', tab ? '0cm' : Math.round((me.at - me.indent) * 100) / 100 + 'cm', '0cm');
+      dflt('--md-bp', tab ? 'absolute' : 'static', 'absolute');
+      dflt('--md-ba', me.at + 'cm', '0cm');
+      dflt('--md-bw', tab ? boxWidth + 'cm' : 'auto', '0.64cm');
+      dflt('--md-j', me.align, 'left');
+      dflt('--md-bg', me.follow === 'space' ? '.3em' : '0', '0');
+    });
+    return css;
+  };
+  const headingDefaults = () => Array.from({ length: LEVELS }, (_, i) => ({ ...levelDefaults()[i], num: 'dec', format: '<type>', include: i ? 1 : 0 }));
+  const parseHeadingLevels = (text) => {
+    const parts = String(text || '').split('|');
+    if (parts.length !== LEVELS) return null;
+    const out = parts.map((p) => { const [num, format, include] = p.split('~'); return NUMS.some((x) => x[0] === num) ? { ...levelDefaults()[0], num, format: format || '<type>', include: +include || 0 } : null; });
+    return out.every(Boolean) ? out : null;
+  };
+  // the content of the number in front of a heading, as the page's CSS counters n1…n6 (and for the editor)
+  const headingExpr = (L, k) => {
+    const me = L[k - 1], [pre, post] = splitFormat(me.format), q = (t) => "'" + t + "'";
+    let expr = pre ? q(pre) + ' ' : '';
+    for (let j = me.include; j > 0 && j < k; j++) expr += 'counter(n' + j + ', ' + cssStyle(L[j - 1].num) + ") '.' ";
+    return expr + 'counter(n' + k + ', ' + cssStyle(me.num) + ') ' + q(post + ' ');
+  };
+  MD.headingExprs = (text) => { const L = parseHeadingLevels(text); return L ? L.map((_, i) => headingExpr(L, i + 1)) : null; };
+  MD.headingPresets = {
+    dec: ["counter(n1) ' '", "counter(n1) '.' counter(n2) ' '", "counter(n1) '.' counter(n2) '.' counter(n3) ' '", "counter(n1) '.' counter(n2) '.' counter(n3) '.' counter(n4) ' '", null, null],
+    chapter: ["'Chapter ' counter(n1) ' '", "counter(n1) '.' counter(n2) ' '", "counter(n1) '.' counter(n2) '.' counter(n3) ' '", "counter(n1) '.' counter(n2) '.' counter(n3) '.' counter(n4) ' '", null, null],
+    article: ["'Article ' counter(n1, upper-roman) '. '", "'Section ' counter(n1) '.' counter(n2, decimal-leading-zero) '. '", "'(' counter(n3, lower-alpha) ') '", "'(' counter(n4, lower-roman) ') '", null, null],
+    outline: ["counter(n1, upper-roman) '. '", "counter(n2, upper-alpha) '. '", "counter(n3) '. '", "counter(n4, lower-alpha) ') '", "'(' counter(n5) ') '", "'(' counter(n6, lower-alpha) ') '"],
+    true: [null, "counter(n2) '. '", "counter(n2) '.' counter(n3) ' '", "counter(n2) '.' counter(n3) '.' counter(n4) ' '", null, null],
+  };
+  const defineLevels = async (heads, saved) => {
+    const L = saved || (heads ? headingDefaults() : levelDefaults());
+    let cur = 0;
+    const levelBtns = h('div.md-ml-levels'), preview = h('div.md-ml-preview');
+    const f = numberFields(L[0]);
+    const include = MD.select([['0', '']], '0');
+    const start = h('input.md-input', { type: 'number', min: 1, step: 1 });
+    const align = MD.select([['left', 'Left'], ['center', 'Center'], ['right', 'Right']], 'left');
+    const at = h('input.md-input', { type: 'number', step: 0.1, min: 0 });
+    const indent = h('input.md-input', { type: 'number', step: 0.1, min: 0 });
+    const follow = MD.select([['tab', 'Tab character'], ['space', 'Space'], ['none', 'Nothing']], 'tab');
+    const restart = h('input', { type: 'checkbox', checked: true, disabled: true });
+    const draw = () => {
+      preview.replaceChildren(...L.map((me, i) => h('div.md-ml-line' + (i === cur ? '.sel' : ''), { style: { paddingLeft: (i * 22) + 'px' } }, h('span.md-ml-num', levelLabel(L, i)), h('span.md-ml-bar'))));
+      levelBtns.replaceChildren(...L.map((_, i) => h('button.md-btn' + (i === cur ? '.md-primary' : ''), { type: 'button', onclick: () => { cur = i; load(); } }, String(i + 1))));
+    };
+    const read = () => {
+      const me = L[cur];
+      Object.assign(me, { num: f.num.value, format: f.template(), include: +include.value || 0, start: Math.max(1, parseInt(start.value, 10) || 1), align: align.value,
+        at: Math.max(0, parseFloat(at.value) || 0), indent: Math.max(0, parseFloat(indent.value) || 0), follow: follow.value });
+      draw();
+    };
+    const load = () => {
+      const me = L[cur];
+      f.set(me.num, me.format);
+      include.replaceChildren(h('option', { value: '0' }, ''), ...Array.from({ length: cur }, (_, j) => h('option', { value: String(j + 1) }, 'Level ' + (j + 1))));
+      include.value = String(me.include < cur + 1 ? me.include : 0); include.disabled = cur === 0;
+      start.value = me.start; align.value = me.align; at.value = me.at; indent.value = me.indent; follow.value = me.follow;
+      restart.disabled = true;
+      draw();
+    };
+    for (const c of [f.num, f.format, include, start, align, at, indent, follow]) { c.addEventListener('input', read); c.addEventListener('change', read); }
+    const right = heads ? [MD.field('Include level number', include)]
+      : [MD.field('Include level number', include), MD.field('Start at', start), MD.field('Restart list', restart),
+        h('div.md-ml-two', MD.field('Alignment', align), MD.field('at (cm)', at)), MD.field('Text indent (cm)', indent), MD.field('Follow number with', follow)];
+    const body = h('div.md-ml-dlg',
+      h('div.md-ml-left', ...f.nodes, h('div.md-ml-sel-label', heads ? 'Select heading level' : 'Select level'), h('div.md-ml-pick', levelBtns, preview)),
+      h('div.md-ml-right', ...right));
+    load();
+    const ok = await MD.dialog({ title: heads ? 'Define new heading numbering' : 'Define new multilevel list', width: 760, body, buttons: [{ label: 'Cancel', value: false }, { label: 'OK', value: true, primary: true }] });
+    return ok ? L : null;
+  };
+  C('format.multilevelDefine', { ...ed, label: 'Define new multilevel list…', icon: 'list-multilevel', hidden: true, run: async () => {
+    const L = await defineLevels(false);
+    if (!L) return;
+    E.selectList();
+    E.setList({ kind: 'number', delim: ')' });
+    wrapList(levelCss(L));
+  } });
+  // The headings of the document with a numbering of their own: one format per heading level (front matter)
+  C('format.headingNumberDefine', { ...ed, label: 'Define new heading numbering…', icon: 'list-multilevel', hidden: true, run: async () => {
+    const L = await defineLevels(true, parseHeadingLevels(E.frontMatter()['numbered-levels']));
+    if (!L) return;
+    E.setFrontMatter({ numbered: 'custom', 'numbered-levels': L.map((me) => [me.num, me.format.replace(/[~|]/g, ''), me.include].join('~')).join('|') });
+  } });
+  C('format.multilevelList', { ...ed, label: 'Multilevel list (selected list)', icon: 'list-multilevel', hidden: true, run: (a) => {
+    const id = (a && a.preset) || 'paren';
+    E.selectList();
+    if (id === 'plain') { wrapList({}); return; }
+    const base = levelDefaults();
+    const glyphs = id === 'arrows' ? ['➢', '✓', '–'] : ['●', '○', '■'];
+    const L = id === 'legal' ? base.map((me, i) => ({ ...me, num: 'dec', format: '<type>.', include: i ? 1 : 0, follow: 'space' }))
+      : id === 'bullets' || id === 'arrows' ? base.map((me, i) => ({ ...me, glyph: glyphs[i % 3], follow: 'space' }))
+      : base.map((me, i) => ({ ...me, num: ['dec', 'la', 'lr'][i % 3], format: '<type>)' }));
+    E.setList(id === 'bullets' || id === 'arrows' ? { kind: 'bullet', marker: '-' } : { kind: 'number', delim: id === 'legal' ? '.' : ')' });
+    wrapList(levelCss(L));
+  } });
+  // The headings of the document numbered as a multilevel list (it starts with Heading 1)
+  C('format.multilevel', { ...ed, label: 'Multilevel list', icon: 'list-multilevel', keywords: 'outline numbered headings 1.1 1.1.1', run: (a) => {
+    const id = a && a.heading;
+    E.setFrontMatter({ numbered: a && a.mode === 'none' ? null : id || 'dec' });
+    if (!(a && a.mode === 'none')) {
+      const first = /^\s{0,3}(#{1,6})\s/m.exec(E.get().replace(/^---\r?\n[\s\S]*?\r?\n(---|\.\.\.)\r?\n?/, ''));
+      if (!first || first[1].length !== 1) MD.toast('A multilevel list starts with Heading 1');
+    }
+  }, checked: () => !!E.frontMatter().numbered && !/^(false|no|off)$/i.test(String(E.frontMatter().numbered)) });
+
+  // Glyphra (the host window): AI Chat and AI Tools
+  C('ai.chat', { label: 'AI Chat', icon: 'ai-chat', keywords: 'assistant ai panel', enabled: () => MD.isNative(), run: () => MD.native('ai-chat') });
+  C('ai.tools', { label: 'AI Tools', icon: 'ai-tools', keywords: 'assistant ai translate proofread', enabled: () => MD.isNative(), run: () => MD.native('ai-tools') });
+  C('edit.findReplace', { ...ed, label: 'Find & Replace…', icon: 'replace', keywords: 'search find replace', run: () => E.openReplace() });
+  C('format.sub', { ...ed, label: 'Subscript', icon: 'subscript', key: 'Mod+=', run: () => E.toggleWrap('<sub>', '</sub>', '2'), checked: () => E.inTag && E.inTag('sub') });
+  C('format.sup', { ...ed, label: 'Superscript', icon: 'superscript', key: 'Mod+Shift+=', run: () => E.toggleWrap('<sup>', '</sup>', '2'), checked: () => E.inTag && E.inTag('sup') });
   C('format.clear', { ...ed, label: 'Clear formatting', icon: 'clear', key: 'Mod+Space', run: () => E.clearFormatting() });
-  C('format.normal', { ...ed, label: 'Normal text', icon: 'pilcrow', key: 'Mod+Alt+0', run: () => E.setHeading(0), checked: () => E.currentHeading() === 0 });
+  C('format.normal', { ...ed, label: 'Normal', icon: 'pilcrow', key: 'Mod+Alt+0', run: () => { if (paraStyle()) E.applyStyle(CLEAR_PARA, { block: true }); else E.setHeading(0); }, checked: () => E.currentHeading() === 0 && !paraStyle() });
   for (let i = 1; i <= 6; i++) C('format.h' + i, { ...ed, label: 'Heading ' + i, icon: 'heading', key: i <= 4 ? 'Mod+Alt+' + i : null, keywords: 'title style', run: () => E.setHeading(i), checked: () => E.currentHeading() === i });
   C('format.bullets', { ...ed, label: 'Bullets', icon: 'list-bullet', key: 'Mod+Shift+8', keywords: 'list unordered', run: () => E.toggleLines('bullet'), checked: () => fmt.has('bullet') });
-  C('format.numbering', { ...ed, label: 'Numbering', icon: 'list-number', key: 'Mod+Shift+7', keywords: 'list ordered', run: () => E.toggleLines('number'), checked: () => fmt.has('number') });
   C('format.checklist', { ...ed, label: 'Checklist', icon: 'list-check', key: 'Mod+Shift+9', keywords: 'task todo', run: () => E.toggleLines('task'), checked: () => fmt.has('task') });
   C('format.quote', { ...ed, label: 'Quote', icon: 'quote', key: 'Mod+Shift+.', keywords: 'blockquote', run: () => E.toggleLines('quote'), checked: () => fmt.has('quote') });
   C('format.indent', { ...ed, label: 'Increase indent', icon: 'indent', key: 'Mod+]', run: () => { CM.indentMore(E.view); E.focus(); } });
@@ -424,9 +663,10 @@
   C('view.zoomOut', { label: 'Zoom out', icon: 'zoom-out', run: () => ML.setZoom(ML.state.zoom - 0.1) });
   C('view.zoomReset', { label: '100%', icon: 'zoom-100', key: 'Mod+0', run: () => ML.setZoom(1) });
   C('view.pageWidth', { label: 'Page width', icon: 'page-width', keywords: 'fit zoom', run: () => MD.zoomToWidth() });
-  C('view.light', { label: 'Light', icon: 'sun', keywords: 'theme appearance', run: () => MD.setPref('appearance', 'light'), checked: () => MD.pref('appearance') === 'light' });
-  C('view.dark', { label: 'Dark', icon: 'moon', keywords: 'theme appearance night', run: () => MD.setPref('appearance', 'dark'), checked: () => MD.pref('appearance') === 'dark' });
-  C('view.system', { label: 'Use system setting', icon: 'contrast', keywords: 'theme appearance auto', run: () => MD.setPref('appearance', 'system'), checked: () => !MD.pref('appearance') || MD.pref('appearance') === 'system' });
+  MD.setAppearance = (v) => { if (MD.isNative()) MD.native('app-appearance', { value: v }); else MD.setPref('appearance', v); };
+  C('view.light', { label: 'Light', icon: 'sun', keywords: 'theme appearance', run: () => MD.setAppearance('light'), checked: () => MD.pref('appearance') === 'light' });
+  C('view.dark', { label: 'Dark', icon: 'moon', keywords: 'theme appearance night', run: () => MD.setAppearance('dark'), checked: () => MD.pref('appearance') === 'dark' });
+  C('view.system', { label: 'Use system setting', icon: 'contrast', keywords: 'theme appearance auto', run: () => MD.setAppearance('system'), checked: () => !MD.pref('appearance') || MD.pref('appearance') === 'system' });
   C('view.darkPage', { label: 'Dark page', icon: 'moon', keywords: 'night mode preview page dark', run: () => MD.setPref('darkPage', !MD.pref('darkPage')), checked: () => !!MD.pref('darkPage') });
   C('view.ribbon', { label: 'Collapse the ribbon', icon: 'chevron-up', key: 'Mod+F1', run: () => MD.setPref('ribbonCollapsed', !MD.pref('ribbonCollapsed')), checked: () => !!MD.pref('ribbonCollapsed') });
   C('view.focus', { label: 'Focus', icon: 'focus', key: 'F11', keywords: 'distraction free zen fullscreen', run: () => MD.toggleFocus(), checked: () => document.body.classList.contains('md-focus') });

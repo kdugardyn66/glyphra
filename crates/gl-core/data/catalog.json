@@ -447,13 +447,31 @@
           "recommended": false
         },
         {
+          "id": "claude-opus-5-6",
+          "name": "Claude Opus 5.6",
+          "input": 4.0,
+          "output": 20.0,
+          "note": "",
+          "chat": true,
+          "recommended": true
+        },
+        {
           "id": "claude-opus-5-5",
           "name": "Claude Opus 5.5",
           "input": 4.0,
           "output": 20.0,
           "note": "",
           "chat": true,
-          "recommended": true
+          "recommended": false
+        },
+        {
+          "id": "claude-sonnet-5-6",
+          "name": "Claude Sonnet 5.6",
+          "input": 2.0,
+          "output": 10.0,
+          "note": "",
+          "chat": true,
+          "recommended": false
         },
         {
           "id": "claude-sonnet-5-5",

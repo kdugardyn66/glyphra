@@ -163,3 +163,50 @@
   .markdown-body .ml-slide { min-height: calc(100vh - 2px); aspect-ratio: auto; font-size: 17pt; padding: 36px 56px; }
   .markdown-body .ml-notes { break-before: page; padding-top: 0; }
 }
+
+/* Lists with their own look (Home > Paragraph): the bullet and number libraries and the multilevel lists.
+   They are set with properties on the <div> around a list (--md-b1, --md-n1 .. --md-n3, --md-legal). */
+@counter-style md-dec-paren { system: extends decimal; suffix: ") "; }
+@counter-style md-upper-alpha { system: extends upper-alpha; suffix: ". "; }
+@counter-style md-lower-alpha { system: extends lower-alpha; suffix: ". "; }
+@counter-style md-lower-alpha-paren { system: extends lower-alpha; suffix: ") "; }
+@counter-style md-lower-roman { system: extends lower-roman; suffix: ". "; }
+@counter-style md-lower-roman-paren { system: extends lower-roman; suffix: ") "; }
+@counter-style md-upper-roman { system: extends upper-roman; suffix: ". "; }
+.markdown-body ul:not(.contains-task-list) { list-style-type: var(--md-b1, disc); }
+.markdown-body ul ul:not(.contains-task-list) { list-style-type: var(--md-b2, circle); }
+.markdown-body ul ul ul:not(.contains-task-list) { list-style-type: var(--md-b3, square); }
+.markdown-body ol { list-style-type: var(--md-n1, decimal); }
+.markdown-body ol ol { list-style-type: var(--md-n2, var(--md-n1, decimal)); }
+.markdown-body ol ol ol { list-style-type: var(--md-n3, var(--md-n1, decimal)); }
+/* 1. 1.1. 1.1.1. */
+.markdown-body [style*="--md-legal"] ol { list-style-type: none; }
+.markdown-body [style*="--md-legal"] ol > li::marker { content: counters(list-item, ".") ". "; }
+
+/* alphabets as number types (Greek, Cyrillic, Georgian) and the number format text of Numbering */
+@counter-style md-a-grl { system: alphabetic; symbols: "α" "β" "γ" "δ" "ε" "ζ" "η" "θ" "ι" "κ" "λ" "μ" "ν" "ξ" "ο" "π" "ρ" "σ" "τ" "υ" "φ" "χ" "ψ" "ω"; }
+@counter-style md-a-gru { system: alphabetic; symbols: "Α" "Β" "Γ" "Δ" "Ε" "Ζ" "Η" "Θ" "Ι" "Κ" "Λ" "Μ" "Ν" "Ξ" "Ο" "Π" "Ρ" "Σ" "Τ" "Υ" "Φ" "Χ" "Ψ" "Ω"; }
+@counter-style md-a-cyl { system: alphabetic; symbols: "а" "б" "в" "г" "д" "е" "ж" "з" "и" "к" "л" "м" "н" "о" "п" "р" "с" "т" "у" "ф" "х" "ц" "ч" "ш" "щ" "э" "ю" "я"; }
+@counter-style md-a-cyu { system: alphabetic; symbols: "А" "Б" "В" "Г" "Д" "Е" "Ж" "З" "И" "К" "Л" "М" "Н" "О" "П" "Р" "С" "Т" "У" "Ф" "Х" "Ц" "Ч" "Ш" "Щ" "Э" "Ю" "Я"; }
+@counter-style md-a-kal { system: alphabetic; symbols: "ა" "ბ" "გ" "დ" "ე" "ვ" "ზ" "თ" "ი" "კ" "ლ" "მ" "ნ" "ო" "პ" "ჟ" "რ" "ს" "ტ" "უ" "ფ" "ქ" "ღ" "ყ" "შ" "ჩ" "ც" "ძ" "წ" "ჭ" "ხ" "ჯ" "ჰ"; }
+@counter-style md-a-kau { system: alphabetic; symbols: "Ა" "Ბ" "Გ" "Დ" "Ე" "Ვ" "Ზ" "Თ" "Ი" "Კ" "Ლ" "Მ" "Ნ" "Ო" "Პ" "Ჟ" "Რ" "Ს" "Ტ" "Უ" "Ფ" "Ქ" "Ღ" "Ყ" "Შ" "Ჩ" "Ც" "Ძ" "Წ" "Ჭ" "Ხ" "Ჯ" "Ჰ"; }
+/* multilevel lists of up to 6 levels with their own number format, position and indent (Define new multilevel list) */
+[style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) { list-style: none; padding-left: 0; margin-left: 0; counter-reset: ml1 var(--md-s1, 0); }
+[style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) > li { counter-increment: ml1; position: relative; padding-left: var(--md-lp1, .64cm); }
+[style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) > li::before { content: var(--md-m1); position: var(--md-bp1, absolute); left: var(--md-ba1, 0); width: var(--md-bw1, .64cm); text-align: var(--md-j1, left); margin-right: var(--md-bg1, 0); margin-left: var(--md-bl1, 0); }
+[style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) :is(ol, ul) { list-style: none; padding-left: 0; margin-left: 0; counter-reset: ml2 var(--md-s2, 0); }
+[style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) :is(ol, ul) > li { counter-increment: ml2; position: relative; padding-left: var(--md-lp2, .64cm); }
+[style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) :is(ol, ul) > li::before { content: var(--md-m2); position: var(--md-bp2, absolute); left: var(--md-ba2, 0); width: var(--md-bw2, .64cm); text-align: var(--md-j2, left); margin-right: var(--md-bg2, 0); margin-left: var(--md-bl2, 0); }
+[style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) :is(ol, ul) :is(ol, ul) { list-style: none; padding-left: 0; margin-left: 0; counter-reset: ml3 var(--md-s3, 0); }
+[style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) :is(ol, ul) :is(ol, ul) > li { counter-increment: ml3; position: relative; padding-left: var(--md-lp3, .64cm); }
+[style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) :is(ol, ul) :is(ol, ul) > li::before { content: var(--md-m3); position: var(--md-bp3, absolute); left: var(--md-ba3, 0); width: var(--md-bw3, .64cm); text-align: var(--md-j3, left); margin-right: var(--md-bg3, 0); margin-left: var(--md-bl3, 0); }
+[style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) :is(ol, ul) :is(ol, ul) :is(ol, ul) { list-style: none; padding-left: 0; margin-left: 0; counter-reset: ml4 var(--md-s4, 0); }
+[style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) :is(ol, ul) :is(ol, ul) :is(ol, ul) > li { counter-increment: ml4; position: relative; padding-left: var(--md-lp4, .64cm); }
+[style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) :is(ol, ul) :is(ol, ul) :is(ol, ul) > li::before { content: var(--md-m4); position: var(--md-bp4, absolute); left: var(--md-ba4, 0); width: var(--md-bw4, .64cm); text-align: var(--md-j4, left); margin-right: var(--md-bg4, 0); margin-left: var(--md-bl4, 0); }
+[style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) :is(ol, ul) :is(ol, ul) :is(ol, ul) :is(ol, ul) { list-style: none; padding-left: 0; margin-left: 0; counter-reset: ml5 var(--md-s5, 0); }
+[style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) :is(ol, ul) :is(ol, ul) :is(ol, ul) :is(ol, ul) > li { counter-increment: ml5; position: relative; padding-left: var(--md-lp5, .64cm); }
+[style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) :is(ol, ul) :is(ol, ul) :is(ol, ul) :is(ol, ul) > li::before { content: var(--md-m5); position: var(--md-bp5, absolute); left: var(--md-ba5, 0); width: var(--md-bw5, .64cm); text-align: var(--md-j5, left); margin-right: var(--md-bg5, 0); margin-left: var(--md-bl5, 0); }
+[style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) :is(ol, ul) :is(ol, ul) :is(ol, ul) :is(ol, ul) :is(ol, ul) { list-style: none; padding-left: 0; margin-left: 0; counter-reset: ml6 var(--md-s6, 0); }
+[style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) :is(ol, ul) :is(ol, ul) :is(ol, ul) :is(ol, ul) :is(ol, ul) > li { counter-increment: ml6; position: relative; padding-left: var(--md-lp6, .64cm); }
+[style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) :is(ol, ul) :is(ol, ul) :is(ol, ul) :is(ol, ul) :is(ol, ul) > li::before { content: var(--md-m6); position: var(--md-bp6, absolute); left: var(--md-ba6, 0); width: var(--md-bw6, .64cm); text-align: var(--md-j6, left); margin-right: var(--md-bg6, 0); margin-left: var(--md-bl6, 0); }
+[style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) > li > p:first-child { display: inline; }

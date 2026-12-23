@@ -67,6 +67,13 @@
 .markdown-body .timeline li strong { display: block; color: var(--accent, var(--link)); }
 .markdown-body.md-justify p, .markdown-body.md-justify li { text-align: justify; hyphens: auto; }
 /* numbered headings (front matter `numbered: true`) */
+.markdown-body.md-numbered .ml-toc { counter-reset: th2; }
+.markdown-body.md-numbered .ml-toc li.t2 { counter-increment: th2; counter-reset: th3; }
+.markdown-body.md-numbered .ml-toc li.t3 { counter-increment: th3; counter-reset: th4; }
+.markdown-body.md-numbered .ml-toc li.t4 { counter-increment: th4; }
+.markdown-body.md-numbered .ml-toc li.t2 > a::before { content: counter(th2) ".  "; }
+.markdown-body.md-numbered .ml-toc li.t3 > a::before { content: counter(th2) "." counter(th3) "  "; }
+.markdown-body.md-numbered .ml-toc li.t4 > a::before { content: counter(th2) "." counter(th3) "." counter(th4) "  "; }
 .markdown-body.md-numbered { counter-reset: h2; }
 .markdown-body.md-numbered h2 { counter-reset: h3; }
 .markdown-body.md-numbered h3 { counter-reset: h4; }
@@ -336,3 +343,69 @@ body > #md-watermark { position: fixed; left: 50%; top: 50%; transform: translat
 .markdown-body.ml-deck .ml-slide .kpis li::before { display: none; }
 .md-present-body .ml-chart-box { max-width: 60cqw; margin: 0 auto; }
 .md-present-body img.md-present-chart { width: 100%; max-height: 34cqw; object-fit: contain; display: block; margin: 0 auto; border-radius: 0; }
+
+/* Headings numbered as a multilevel list that starts with Heading 1 (front matter: numbered: dec | article | chapter | outline) */
+.markdown-body[class*="md-ml-"] { counter-reset: n1 n2 n3 n4 n5 n6; }
+.markdown-body[class*="md-ml-"] .ml-toc { counter-reset: tn1 tn2 tn3 tn4 tn5 tn6; }
+.markdown-body[class*="md-ml-"] h1 { counter-increment: n1; counter-reset: n2 n3 n4 n5 n6; }
+.markdown-body[class*="md-ml-"] .ml-toc li.t1 { counter-increment: tn1; counter-reset: tn2 tn3 tn4 tn5 tn6; }
+.markdown-body[class*="md-ml-"] h2 { counter-increment: n2; counter-reset: n3 n4 n5 n6; }
+.markdown-body[class*="md-ml-"] .ml-toc li.t2 { counter-increment: tn2; counter-reset: tn3 tn4 tn5 tn6; }
+.markdown-body[class*="md-ml-"] h3 { counter-increment: n3; counter-reset: n4 n5 n6; }
+.markdown-body[class*="md-ml-"] .ml-toc li.t3 { counter-increment: tn3; counter-reset: tn4 tn5 tn6; }
+.markdown-body[class*="md-ml-"] h4 { counter-increment: n4; counter-reset: n5 n6; }
+.markdown-body[class*="md-ml-"] .ml-toc li.t4 { counter-increment: tn4; counter-reset: tn5 tn6; }
+.markdown-body[class*="md-ml-"] h5 { counter-increment: n5; counter-reset: n6; }
+.markdown-body[class*="md-ml-"] .ml-toc li.t5 { counter-increment: tn5; counter-reset: tn6; }
+.markdown-body[class*="md-ml-"] h6 { counter-increment: n6; }
+.markdown-body[class*="md-ml-"] .ml-toc li.t6 { counter-increment: tn6; }
+.md-ml-dec h1::before, .md-ml-chapter h2::before { content: counter(n1) "  "; }
+.md-ml-dec .ml-toc li.t1 > a::before, .md-ml-chapter .ml-toc li.t2 > a::before { content: counter(tn1) "  "; }
+.md-ml-dec h2::before { content: counter(n1) "." counter(n2) "  "; }
+.md-ml-dec .ml-toc li.t2 > a::before { content: counter(tn1) "." counter(tn2) "  "; }
+.md-ml-dec h3::before { content: counter(n1) "." counter(n2) "." counter(n3) "  "; }
+.md-ml-dec .ml-toc li.t3 > a::before { content: counter(tn1) "." counter(tn2) "." counter(tn3) "  "; }
+.md-ml-dec h4::before { content: counter(n1) "." counter(n2) "." counter(n3) "." counter(n4) "  "; }
+.md-ml-dec .ml-toc li.t4 > a::before { content: counter(tn1) "." counter(tn2) "." counter(tn3) "." counter(tn4) "  "; }
+.md-ml-chapter h1::before { content: "Chapter " counter(n1) "  "; }
+.md-ml-chapter .ml-toc li.t1 > a::before { content: "Chapter " counter(tn1) "  "; }
+.md-ml-chapter h2::before { content: counter(n1) "." counter(n2) "  "; }
+.md-ml-chapter .ml-toc li.t2 > a::before { content: counter(tn1) "." counter(tn2) "  "; }
+.md-ml-chapter h3::before { content: counter(n1) "." counter(n2) "." counter(n3) "  "; }
+.md-ml-chapter .ml-toc li.t3 > a::before { content: counter(tn1) "." counter(tn2) "." counter(tn3) "  "; }
+.md-ml-chapter h4::before { content: counter(n1) "." counter(n2) "." counter(n3) "." counter(n4) "  "; }
+.md-ml-chapter .ml-toc li.t4 > a::before { content: counter(tn1) "." counter(tn2) "." counter(tn3) "." counter(tn4) "  "; }
+.md-ml-article h1::before { content: "Article " counter(n1, upper-roman) ".  "; }
+.md-ml-article .ml-toc li.t1 > a::before { content: "Article " counter(tn1, upper-roman) ".  "; }
+.md-ml-article h2::before { content: "Section " counter(n1) "." counter(n2, decimal-leading-zero) ".  "; }
+.md-ml-article .ml-toc li.t2 > a::before { content: "Section " counter(tn1) "." counter(tn2, decimal-leading-zero) ".  "; }
+.md-ml-article h3::before { content: "(" counter(n3, lower-alpha) ")  "; }
+.md-ml-article .ml-toc li.t3 > a::before { content: "(" counter(tn3, lower-alpha) ")  "; }
+.md-ml-article h4::before { content: "(" counter(n4, lower-roman) ")  "; }
+.md-ml-article .ml-toc li.t4 > a::before { content: "(" counter(tn4, lower-roman) ")  "; }
+.md-ml-outline h1::before { content: counter(n1, upper-roman) ".  "; }
+.md-ml-outline .ml-toc li.t1 > a::before { content: counter(tn1, upper-roman) ".  "; }
+.md-ml-outline h2::before { content: counter(n2, upper-alpha) ".  "; }
+.md-ml-outline .ml-toc li.t2 > a::before { content: counter(tn2, upper-alpha) ".  "; }
+.md-ml-outline h3::before { content: counter(n3) ".  "; }
+.md-ml-outline .ml-toc li.t3 > a::before { content: counter(tn3) ".  "; }
+.md-ml-outline h4::before { content: counter(n4, lower-alpha) ")  "; }
+.md-ml-outline .ml-toc li.t4 > a::before { content: counter(tn4, lower-alpha) ")  "; }
+.md-ml-outline h5::before { content: "(" counter(n5) ")  "; }
+.md-ml-outline .ml-toc li.t5 > a::before { content: "(" counter(tn5) ")  "; }
+.md-ml-outline h6::before { content: "(" counter(n6, lower-alpha) ")  "; }
+.md-ml-outline .ml-toc li.t6 > a::before { content: "(" counter(tn6, lower-alpha) ")  "; }
+
+/* headings with a numbering of their own (front matter: numbered: custom) */
+.md-ml-custom h1::before { content: var(--md-hn1); }
+.md-ml-custom .ml-toc li.t1 > a::before { content: var(--md-tn1); }
+.md-ml-custom h2::before { content: var(--md-hn2); }
+.md-ml-custom .ml-toc li.t2 > a::before { content: var(--md-tn2); }
+.md-ml-custom h3::before { content: var(--md-hn3); }
+.md-ml-custom .ml-toc li.t3 > a::before { content: var(--md-tn3); }
+.md-ml-custom h4::before { content: var(--md-hn4); }
+.md-ml-custom .ml-toc li.t4 > a::before { content: var(--md-tn4); }
+.md-ml-custom h5::before { content: var(--md-hn5); }
+.md-ml-custom .ml-toc li.t5 > a::before { content: var(--md-tn5); }
+.md-ml-custom h6::before { content: var(--md-hn6); }
+.md-ml-custom .ml-toc li.t6 > a::before { content: var(--md-tn6); }

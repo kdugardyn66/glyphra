@@ -3,6 +3,8 @@
 Markdown documents and presentations in one workspace, with AI and team
 collaboration. Rust and Dioxus; macOS, Linux and Windows.
 
+**Version 0.3.0** — the Home ribbon: Glyphra (AI Chat, AI Tools), Clipboard, Font (change case, badges, highlight, font color), Paragraph (bullets, numbering, multilevel list, alignment, shading, quote, line, callouts, code blocks by language group), Styles (Normal, Heading 1–6, Code, Quote, Title, Subtitle) and Find & Replace.
+
 **Version 0.2.4** — Open file: Tabbed (a Glyphra tab plus one tab per document, menu hidden on document tabs) or Windowed (each document in its own window without tabs).
 
 **Version 0.2.1** — Glyphra's own file types, on top of 0.2.0 (the editor of MdCraft in every tab, and the AI Chat topics):

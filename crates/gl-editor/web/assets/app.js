@@ -26,6 +26,8 @@
     try { MD.app.prefs = await MD.api('/api/prefs', { render: { [k]: v } }); } catch (e) { MD.toast(e.message); }
     if (k === 'math') { try { localStorage.removeItem('ml.math'); } catch (e) { /* ignore */ } ML.rerender(); }
   };
+  // the general theme setting of Glyphra decides how every tab looks
+  MD.applyAppearance = () => { applyPref('appearance'); MD.refreshRibbon(); };
   function applyPref(k) {
     const v = MD.pref(k);
     switch (k) {
@@ -34,6 +36,9 @@
       case 'appearance': {
         const dark = v === 'dark' || ((!v || v === 'system') && matchMedia('(prefers-color-scheme: dark)').matches);
         document.documentElement.dataset.ui = dark ? 'dark' : 'light';
+        // the colour family of Settings (Solarized, Plus); Modern is the page's own palette
+        const gt = MD.gt && (dark ? MD.gt.dark : MD.gt.light);
+        if (gt && /^(solarized|light-plus|dark-plus)/.test(gt)) document.documentElement.dataset.gt = gt; else delete document.documentElement.dataset.gt;
         if (MD.isNative()) MD.native('theme', { dark });
         break;
       }
@@ -311,17 +316,17 @@
 
   /** The file formats of the Open window: all, then each one by itself (a template format shows the templates folder). */
   MD.openTypes = () => {
-    const all = ['md', 'markdown', 'mdown', 'mkd', 'txt', 'mdd', 'mdt', 'mds', 'mdp', 'mtd', 'mtt', 'mts', 'mtp'];
+    const all = ['md', 'markdown', 'mdown', 'mkd', 'txt', 'mdd', 'mdt', 'mds', 'mdp'];
     const T = MD.app.templatesDir;
     return [
-      { label: 'All Markdown files (.md, .mdd, .mtd, .mds, .mts, .mdp, .mtp)', ext: 'md', exts: all, dir: null },
-      { label: 'Standard Markdown (.md)', ext: 'md', exts: ['md', 'markdown', 'mdown', 'mkd', 'txt'], dir: null },
+      { label: 'All markdown files (.md, .mdd, .mds and .mdp)', ext: 'md', exts: all, dir: null },
+      { label: 'Standard markdown (.md)', ext: 'md', exts: ['md', 'markdown', 'mdown', 'mkd', 'txt'], dir: null },
       { label: 'Markdown document (.mdd)', ext: 'mdd', exts: ['mdd', 'mdt'], dir: null },
-      { label: 'Markdown document template (.mtd)', ext: 'mtd', exts: ['mtd', 'mtt'], dir: T, template: true },
       { label: 'Markdown spreadsheet (.mds)', ext: 'mds', exts: ['mds'], dir: null },
-      { label: 'Markdown spreadsheet template (.mts)', ext: 'mts', exts: ['mts'], dir: T, template: true },
       { label: 'Markdown presentation (.mdp)', ext: 'mdp', exts: ['mdp'], dir: null },
-      { label: 'Markdown presentation template (.mtp)', ext: 'mtp', exts: ['mtp'], dir: T, template: true },
+      { label: 'Markdown document templates (.mtd)', ext: 'mtd', exts: ['mtd', 'mtt'], dir: T, template: true },
+      { label: 'Markdown spreadsheet templates (.mts)', ext: 'mts', exts: ['mts'], dir: T, template: true },
+      { label: 'Markdown presentation templates (.mtp)', ext: 'mtp', exts: ['mtp'], dir: T, template: true },
     ];
   };
   /** The Open dialog for a templates folder: no places at the left, only the template formats. */
@@ -329,8 +334,8 @@
     const t = (label, ext, exts) => ({ label, ext, exts, dir, template: true });
     const r = await MD.fileDialog({
       title: 'Templates', mode: 'open', name: '', dir, noPlaces: true, type: 0,
-      types: [t('All templates (.mtd, .mts, .mtp)', 'mtd', ['mtd', 'mtt', 'mts', 'mtp']), t('Markdown document template (.mtd)', 'mtd', ['mtd', 'mtt']),
-        t('Markdown spreadsheet template (.mts)', 'mts', ['mts']), t('Markdown presentation template (.mtp)', 'mtp', ['mtp'])],
+      types: [t('All templates (.mtd, .mts, .mtp)', 'mtd', ['mtd', 'mtt', 'mts', 'mtp']), t('Markdown document templates (.mtd)', 'mtd', ['mtd', 'mtt']),
+        t('Markdown spreadsheet templates (.mts)', 'mts', ['mts']), t('Markdown presentation templates (.mtp)', 'mtp', ['mtp'])],
     });
     if (r && r.path) MD.uiOpen(r.path);
   };
@@ -363,9 +368,9 @@
   MD.saveTypes = () => {
     const f = FAMILY[MD.family()];
     return [
+      { label: 'Standard markdown (.md)', ext: 'md', dir: null },
       { label: f.label + ' (.' + f.ext + ')', ext: f.ext, dir: null },
-      { label: f.label + ' template (.' + f.tpl + ')', ext: f.tpl, dir: MD.app.templatesDir, template: true },
-      { label: 'Markdown file (.md)', ext: 'md', dir: null },
+      { label: f.label + ' templates (.' + f.tpl + ')', ext: f.tpl, dir: MD.app.templatesDir, template: true },
     ];
   };
   /** opts.template: preselect the template type (default: when the document is one). */
@@ -375,7 +380,7 @@
     const isTpl = MD.isTemplatePath(doc.path) || !!doc.newTemplate;
     const asTemplate = opts && opts.template !== undefined ? !!opts.template : isTpl;
     const plain = doc.saved && /\.(md|markdown|mdown|mkd|txt)$/i.test(doc.path);
-    const type = asTemplate ? 1 : plain ? 2 : 0;
+    const type = asTemplate ? 2 : plain ? 0 : 1;
     const name = MD.suggestName().replace(/\.[\w]+$/, '') + '.' + types[type].ext;
     const dir = asTemplate ? MD.app.templatesDir : (doc.saved && !MD.isTemplatePath(doc.path) ? MD.dirname(doc.path) : MD.app.documents);
     const done = async (p, askedOverwrite) => {
@@ -544,6 +549,7 @@
   function scheduleStatus() { clearTimeout(statusTimer); statusTimer = setTimeout(updateStatus, 250); }
   function updateStatus() {
     if (!doc.open) { $('md-st-words').textContent = ''; $('md-st-pos').textContent = ''; $('md-st-slides').hidden = true; return; }
+    if (MD.onDocChanged) MD.onDocChanged();
     const s = MD.stats();
     $('md-st-words').textContent = s.words.toLocaleString() + ' word' + (s.words === 1 ? '' : 's');
     $('md-st-slides').hidden = !s.slides;
@@ -560,14 +566,72 @@
     if (v !== 'read') setTimeout(() => E.view.requestMeasure(), 0);
     MD.refreshRibbon();
   };
-  MD.navOpen = () => !$('md-nav').hidden;
-  MD.setNav = (open, tab) => {
-    $('md-nav').hidden = !open;
-    if (tab) setNavTab(tab);
-    if (MD.pref('nav') !== open) MD.setPref('nav', open);
-    if (open) buildNav();
+  // the left pane: one of Navigation (headings, figures, tables, sheets, charts, slides), AI Tools, Find & Replace, Comments
+  let curPane = null;
+  MD.pane = () => curPane;
+  MD.navOpen = () => !$('md-nav').hidden && curPane === 'nav';
+  MD.setPane = (p) => {
+    const was = curPane;
+    curPane = p || null;
+    // the chat is a pane of this page whose content the desktop draws over it
+    if (was === 'chat' && curPane !== 'chat' && MD.chatOpen) MD.native('ai-chat', { open: false });
+    if (curPane === 'chat' && !MD.chatOpen) MD.native('ai-chat', { open: true });
+    $('md-nav').classList.toggle('chat', curPane === 'chat');
+    $('md-nav').hidden = !curPane;
+    for (const el of $('md-nav').querySelectorAll(':scope > .md-lp')) el.hidden = el.dataset.pane !== curPane;
+    if (curPane !== 'chat' && MD.pref('pane') !== (curPane || '')) MD.setPref('pane', curPane || '');
+    if (curPane === 'nav') buildNav();
+    else if (curPane && MD.panes && MD.panes[curPane]) MD.panes[curPane].open();
+    if (MD.bar) MD.bar.refresh();
+    if (curPane !== 'find' && MD.panes && MD.panes.find) MD.panes.find.closed();
     MD.refreshRibbon();
+    setTimeout(() => { E.view && E.view.requestMeasure(); MD.reportChat(); }, 0);
   };
+  /** Tells the desktop where the chat pane is, so that it can draw the chat there. */
+  MD.reportChat = () => {
+    if (!MD.isNative()) return;
+    const nav = $('md-nav'), show = curPane === 'chat' && !nav.hidden;
+    const r = nav.getBoundingClientRect();
+    // the colours of the pane, so that the chat drawn over it looks like the other panes
+    const cs = getComputedStyle(nav), v = (n) => cs.getPropertyValue(n).trim();
+    const bg = [cs.backgroundColor, v('--ui-border'), v('--ui-text'), v('--ui-text-dim'), v('--ui-hover'), cs.fontFamily, v('--ui-checked'), v('--accent-ink'),
+      // a menu or dialog of the page that reaches over the pane: the chat steps aside while it is open
+      [...document.querySelectorAll('.md-popup:not([hidden]), .md-dialog')].some((p) => {
+        const q = p.getBoundingClientRect(), st = getComputedStyle(p);
+        if (st.display === 'none' || st.visibility === 'hidden' || +st.opacity === 0 || !p.isConnected) return false;
+        return q.width > 0 && q.right > r.left && q.left < r.right && q.bottom > r.top && q.top < r.bottom;
+      }) ? '1' : '0'].join('|');
+    const key = show ? [r.left, r.top, r.width, innerHeight - r.bottom].map(Math.round).join() + bg : '';
+    if (key === lastChatRect) return;
+    lastChatRect = key;
+    MD.native('chat-rect', { show, x: r.left, y: r.top, w: r.width, h: innerHeight - r.bottom, bg });
+  };
+  let lastChatRect = null;
+  new ResizeObserver(() => MD.reportChat()).observe($('md-nav'));
+  window.addEventListener('resize', () => MD.reportChat());
+  // the pane moves when the ribbon changes height, which no observer of the pane itself sees
+  setInterval(() => { if (curPane === 'chat' || lastChatRect) MD.reportChat(); }, 300);
+  MD.setNav = (open, tab) => {
+    if (tab) setNavTab(tab);
+    MD.setPane(open ? 'nav' : null);
+  };
+  /** The tabs of the navigation pane for this kind of file. */
+  MD.navTabs = () => {
+    const fam = MD.family();
+    return fam === 'spreadsheet' ? [['sheets', 'Sheets'], ['outline', 'Headings'], ['tables', 'Tables'], ['charts', 'Charts'], ['figures', 'Images']]
+      : fam === 'presentation' ? [['slides', 'Slides'], ['outline', 'Headings']]
+      : [['outline', 'Headings'], ['tables', 'Tables'], ['figures', 'Figures']];
+  };
+  function renderNavTabs() {
+    const tabs = MD.navTabs();
+    if (!tabs.some(([id]) => id === navTab)) navTab = tabs[0][0];
+    const seg = $('md-nav-tabs');
+    if (seg.dataset.fam !== tabs.map((t) => t[0]).join()) {
+      seg.dataset.fam = tabs.map((t) => t[0]).join();
+      seg.replaceChildren(...tabs.map(([id, label]) => h('button', { dataset: { nav: id } }, label)));
+    }
+    seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.nav === navTab));
+  }
   function setNavTab(t) {
     navTab = t;
     $('md-nav-tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.nav === t));
@@ -577,10 +641,12 @@
   let navTab = 'outline';
   $('md-nav-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-nav]'); if (b) setNavTab(b.dataset.nav); });
   $('md-nav-filter').addEventListener('input', () => buildNav());
+  MD.refreshNav = () => buildNav();
   $('md-nav-filter').addEventListener('keydown', (e) => { if (e.key === 'Enter') { if (!E.find($('md-nav-filter').value)) MD.toast('Not found'); } });
 
   function buildNav() {
     if (!MD.navOpen()) return;
+    renderNavTabs();
     const body = $('md-nav-body');
     const q = $('md-nav-filter').value.trim().toLowerCase();
     if (navTab === 'slides') {
@@ -595,6 +661,10 @@
         const item = h('button.md-nav-slide', { dataset: { n: i + 1 }, title: 'Slide ' + (i + 1) }, h('span.md-nav-slide-n', String(i + 1)), h('div.md-nav-slide-frame', art));
         return item;
       }));
+    } else if (['figures', 'tables', 'sheets', 'charts'].includes(navTab)) {
+      const items = (MD.navItems ? MD.navItems(navTab) : []).filter((x) => !q || x.text.toLowerCase().includes(q));
+      if (!items.length) { body.replaceChildren(h('p.md-empty', q ? 'Nothing matches.' : ({ figures: 'Pictures (![text](file)) show up here.', tables: 'Tables show up here.', sheets: 'The sheets of this spreadsheet (its headings) show up here.', charts: 'Charts (```chart, ```plotly, ```vega, a mermaid pie or Gantt) show up here.' })[navTab])); return; }
+      body.replaceChildren(...items.map((x) => h('button.md-nav-h.l' + (x.level || 1), { dataset: { line: x.line }, title: x.text }, x.text)));
     } else {
       const hs = (ML.state.headings || []).filter((x) => !q || x.text.toLowerCase().includes(q));
       if (!hs.length) { body.replaceChildren(h('p.md-empty', q ? 'No headings match.' : 'Headings (# Title, ## Section…) show up here.')); return; }
@@ -687,11 +757,15 @@
     const known = MD.themes.map((t) => t.id);
     let theme = (meta.theme || '').toLowerCase();
     if (!known.includes(theme)) theme = deck ? 'paper' : 'office';
-    const keep = [...content.classList].filter((c) => !/^(theme-|paper-|margins-|ml-deck$|md-numbered$|md-justify$|md-landscape$)/.test(c));
+    const keep = [...content.classList].filter((c) => !/^(theme-|paper-|margins-|ml-deck$|md-numbered$|md-ml-|md-justify$|md-landscape$)/.test(c));
     const paper = (meta.paper || 'a4').toLowerCase();
     const cls = [...keep, 'theme-' + theme, 'paper-' + paper, 'margins-' + (meta.margins || 'normal').toLowerCase()];
     if (deck) cls.push('ml-deck');
     if (/^(true|yes|on)$/i.test(meta.numbered || '')) cls.push('md-numbered');
+    else if (/^(dec|article|chapter|outline)$/i.test(meta.numbered || '')) cls.push('md-ml-' + String(meta.numbered).toLowerCase());
+    else if (/^custom$/i.test(meta.numbered || '')) cls.push('md-ml-custom');
+    const hn = /^custom$/i.test(meta.numbered || '') && MD.headingExprs ? MD.headingExprs(meta['numbered-levels']) : null;
+    for (let k = 1; k <= 6; k++) { if (hn && hn[k - 1]) { content.style.setProperty('--md-hn' + k, hn[k - 1]); content.style.setProperty('--md-tn' + k, hn[k - 1].replace(/counter\(n(\d)/g, 'counter(tn$1')); } else { content.style.removeProperty('--md-hn' + k); content.style.removeProperty('--md-tn' + k); } }
     if (/^(true|yes|on)$/i.test(meta.justify || '')) cls.push('md-justify');
     const landscape = (meta.orientation || (deck ? 'landscape' : 'portrait')).toLowerCase() === 'landscape';
     if (landscape) cls.push('md-landscape');
@@ -966,8 +1040,8 @@
     ML.setZoom(+MD.pref('zoom') || 1);
     main.dataset.view = MD.pref('view') || 'split';
     navTab = MD.pref('navTab') || 'outline';
-    $('md-nav-tabs').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.nav === navTab));
-    if (MD.pref('nav')) $('md-nav').hidden = false;
+    if (MD.initSidebar) MD.initSidebar();
+    MD.setPane(MD.pref('pane') || (MD.pref('nav') ? 'nav' : null));
     MD.renderRibbon();
     MDIcons.fill(document);
     document.body.classList.add('md-no-document');

@@ -57,7 +57,9 @@ fn exec(mut model: Signal<AppModel>, effect: Effect) {
             // only this window: the others keep their editors
             let ids: Vec<u64> = model.read().tabs.iter().map(|t| t.id).collect();
             editor::release(&ids);
-            dioxus::desktop::window().close()
+            let ctx = dioxus::desktop::window();
+            ctx.set_close_behavior(dioxus::desktop::WindowCloseBehaviour::WindowCloses);
+            ctx.close()
         }
         Effect::OpenWindow(path) => open_window(model, path),
         Effect::OpenWindowWith(cmd) => open_window_with(model, cmd),
@@ -88,7 +90,7 @@ fn exec(mut model: Signal<AppModel>, effect: Effect) {
         }
         Effect::ChooseChatFile { start } => {
             spawn_forever(async move {
-                let dialog = rfd::AsyncFileDialog::new().set_directory(&start).add_filter(t("Text files"), &gl_core::OPENABLE);
+                let dialog = crate::shell::file_dialog().set_directory(&start).add_filter(t("Text files"), &gl_core::OPENABLE);
                 if let Some(files) = dialog.pick_files().await {
                     for f in files {
                         run(model, Command::AttachToChat(f.path().to_path_buf()));
@@ -99,7 +101,7 @@ fn exec(mut model: Signal<AppModel>, effect: Effect) {
         Effect::OpenFileDialog { start } => {
             spawn(async move {
                 let dialog =
-                    rfd::AsyncFileDialog::new().set_directory(&start).add_filter(t("Markdown and Glyphra files"), &gl_core::OPENABLE);
+                    crate::shell::file_dialog().set_directory(&start).add_filter(t("Markdown and Glyphra files"), &gl_core::OPENABLE);
                 if let Some(files) = dialog.pick_files().await {
                     for f in files {
                         run(model, Command::OpenPath(f.path().to_path_buf()));
@@ -297,6 +299,15 @@ fn print_window_config(
     config
 }
 
+/// A file dialog that belongs to the window it was asked in: that window cannot be used until the dialog
+/// is closed (on macOS the dialog hangs from the window as a sheet), and it comes back to the front with
+/// that window. Other windows stay usable.
+pub(crate) fn file_dialog() -> rfd::AsyncFileDialog {
+    let d = rfd::AsyncFileDialog::new();
+    let ctx = dioxus::desktop::window();
+    d.set_parent(&ctx.window)
+}
+
 /// A new Glyphra window (Home, Settings …), for when the first one was closed.
 pub(crate) fn open_glyphra_window(cmd: Command) {
     let Some(make) = WINDOW_CONFIG.get() else { return };
@@ -393,6 +404,20 @@ pub fn Root(
         }
     });
 
+    // the theme is one setting for all windows: a change made in another window shows here too
+    use_hook(move || {
+        let mut model = model;
+        spawn(async move {
+            loop {
+                tokio::time::sleep(Duration::from_millis(1000)).await;
+                let seen = model.peek().look_saved_elsewhere();
+                if let Some(look) = seen {
+                    model.write().take_look(look);
+                }
+            }
+        });
+    });
+
     // the menu follows the document in front of the window that has the focus
     use_hook(move || {
         spawn(async move {
@@ -444,12 +469,21 @@ pub fn Root(
                         }
                     }
                 }
-                if panel {
+                if panel && !in_doc {  // in a document the chat is a pane of the page (see editor.rs)
                     ai_panel::AiPanel {}
                 }
             }
             NoticeBar {}
         }
+    }
+}
+
+/// A double click on the strip above the page maximizes the window, or restores it when it is maximized
+/// (the strip replaces the native title bar on macOS, which does this itself elsewhere).
+fn toggle_maximized() {
+    if cfg!(target_os = "macos") {
+        let window = dioxus::desktop::window();
+        window.set_maximized(!window.is_maximized());
     }
 }
 
@@ -475,6 +509,7 @@ fn TitleBar() -> Element {
                         dioxus::desktop::window().drag();
                     }
                 },
+                ondoubleclick: move |_| toggle_maximized(),
                 div { class: "traffic-space" }
                 span { class: "bare-title", title: "{name.0}",
                     if name.1 {
@@ -493,16 +528,18 @@ fn TitleBar() -> Element {
                     dioxus::desktop::window().drag();
                 }
             },
+            ondoubleclick: move |_| toggle_maximized(),
             div { class: "traffic-space" }
             button {
                 class: if active.is_none() { "tab home active" } else { "tab home" },
                 onmousedown: move |e| e.stop_propagation(),
+                ondoubleclick: move |e| e.stop_propagation(),
                 onclick: move |_| run(model, Command::ShowGlyphra),
                 Logo { class: "tab-logo" }
                 span { "GLYPHRA" }
             }
             for (i , title , dirty) in tabs {
-                div { key: "{i}", class: if active == Some(i) { "tab doc active" } else { "tab doc" }, onmousedown: move |e| e.stop_propagation(),
+                div { key: "{i}", class: if active == Some(i) { "tab doc active" } else { "tab doc" }, onmousedown: move |e| e.stop_propagation(), ondoubleclick: move |e| e.stop_propagation(),
                     button { class: "tab-title", title: "{title}", onclick: move |_| run(model, Command::ActivateTab(i)),
                         if dirty {
                             span { class: "tab-dirty", "● " }

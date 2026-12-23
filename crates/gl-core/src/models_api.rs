@@ -271,6 +271,33 @@ pub fn load_received(dir: &std::path::Path) -> std::collections::BTreeMap<String
     std::fs::read_to_string(dir.join(FILE)).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default()
 }
 
+/// Whether a model that the catalogue does not know can be used for chat: the provider's list
+/// also holds models for pictures, speech, embeddings and the like, and they do not belong in
+/// the chat's list.
+pub fn looks_like_chat(id: &str) -> bool {
+    const NOT_CHAT: [&str; 17] = [
+        "embed",
+        "whisper",
+        "tts",
+        "transcribe",
+        "moderation",
+        "rerank",
+        "dall-e",
+        "imagen",
+        "image",
+        "diffusion",
+        "veo",
+        "sora",
+        "speech",
+        "voice",
+        "audio-preview",
+        "realtime",
+        "guard",
+    ];
+    let id = id.to_lowercase();
+    !NOT_CHAT.iter().any(|n| id.contains(n))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -409,5 +436,14 @@ mod tests {
         assert!(explain("https://x: status code 401").contains("API key"));
         assert!(explain("status code 404").contains("404"));
         assert!(explain("connection refused").contains("connection refused"));
+    }
+
+    #[test]
+    fn models_for_pictures_speech_and_embeddings_are_not_chat_models() {
+        assert!(looks_like_chat("claude-opus-5-6"));
+        assert!(looks_like_chat("gpt-6.2-astra"));
+        assert!(!looks_like_chat("text-embedding-3-large"));
+        assert!(!looks_like_chat("whisper-1"));
+        assert!(!looks_like_chat("imagen-4"));
     }
 }

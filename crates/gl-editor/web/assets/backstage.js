@@ -333,6 +333,13 @@
       if (!n) return;
       try { await MD.api('/api/file/save', { path: MD.join(MD.join(dir, n), '.keep'), text: '', recent: false }); load(MD.join(dir, n)); } catch (e) { MD.toast(e.message); }
     } }, 'New folder') : null;
+    const tplNow = () => !!(types && types[cur].template);
+    const syncNewFolder = () => {
+      if (!newFolder) return;
+      newFolder.disabled = tplNow();
+      newFolder.title = tplNow() ? 'Templates are kept in the templates folders: no folders here.' : '';
+    };
+    syncNewFolder();
     const action = h('button.md-btn.md-primary', { onclick: () => {
       if (o.mode === 'save') {
         let n = nameInput.value.trim();
@@ -351,6 +358,7 @@
       const showHint = () => { hint.textContent = types[cur].hint || ''; hint.hidden = !types[cur].hint; };
       typeSel.addEventListener('change', () => {
         cur = +typeSel.value;
+        syncNewFolder();
         if (nameInput) nameInput.value = nameInput.value.trim().replace(/\.[\w]+$/, '') + '.' + types[cur].ext;
         showHint();
         load(types[cur].dir || dir);
@@ -442,6 +450,8 @@
     const exts = () => (types[cur].exts || [types[cur].ext]).join(',');
     const ls = async (d) => MD.api('/api/dir?filter=ext:' + exts() + (d ? '&path=' + encodeURIComponent(d) : ''));
     const inTemplates = (p) => [MD.app.templatesDir, MD.app.systemTemplatesDir].some((t) => t && (p === t || p.startsWith(t + '/') || p.startsWith(t + '\\')));
+    // the templates folders are for the template formats only, and the other folders for the other formats: the others are grayed out
+    const allowed = (p) => (types[cur].template ? inTemplates(p) : !inTemplates(p));
     const kindOf = (e) => (e.dir ? '' : (e.name.split('.').pop() || '').toLowerCase());
     const sorted = (list) => list.slice().sort((a, b) => {
       if (a.dir !== b.dir) return a.dir ? -1 : 1;
@@ -500,6 +510,7 @@
     };
     const entryEl = (e, cls, kids, onDir) => {
       const el = h('div.' + cls + (e.dir ? '.md-fb-dir' : ''), { tabindex: 0, title: e.name }, ...kids);
+      if (e.dir && !allowed(e.path)) { el.classList.add('md-disabled'); el.tabIndex = -1; el.title = types[cur].template ? 'Only the templates folders can be chosen for this file format' : 'The templates folders can not be chosen for this file format'; return el; }
       el.addEventListener('click', () => { if (e.dir) onDir(e); else pick(e, el); });
       el.addEventListener('dblclick', () => { if (!e.dir) save.click(); });
       el.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') { if (e.dir) onDir(e); else save.click(); } });
@@ -545,8 +556,8 @@
       parts.forEach((p, i) => {
         acc = i === 0 ? (p === '' ? '/' : p + (MD.app.sep || '/')) : MD.join(acc, p);
         const target = acc;
-        if (i > 0 || p !== '') crumbs.append(h('button.md-crumb', { onclick: () => go(target) }, i === 0 && p === '' ? '/' : p), h('span.md-crumb-sep', '›'));
-        else crumbs.append(h('button.md-crumb', { onclick: () => go('/') }, '/'));
+        if (i > 0 || p !== '') crumbs.append(h('button.md-crumb', { disabled: !allowed(target), onclick: () => go(target) }, i === 0 && p === '' ? '/' : p), h('span.md-crumb-sep', '›'));
+        else crumbs.append(h('button.md-crumb', { disabled: !allowed('/'), onclick: () => go('/') }, '/'));
       });
     }
     async function go(d) {
@@ -555,7 +566,7 @@
       dir = v.path; last = v; selected = null;
       if (!types[cur].dir && !inTemplates(dir)) normalDir = dir;
       cols = [{ path: v.path, entries: v.entries }];
-      if (!o.noPlaces) places.replaceChildren(...(o.places && o.places.length ? o.places : v.places || []).map((p) => h('button.md-fb-place' + (p.path === v.path ? '.on' : '') + (p.sub ? '.sub' : ''), { onclick: () => go(p.path) }, MD.icon(p.icon || (p.name === 'Home' ? 'home' : 'folder'), 16), p.name)));
+      if (!o.noPlaces) places.replaceChildren(...(o.places && o.places.length ? o.places : v.places || []).map((p) => h('button.md-fb-place' + (p.path === v.path ? '.on' : '') + (p.sub ? '.sub' : ''), { disabled: !allowed(p.path), onclick: () => go(p.path) }, MD.icon(p.icon || (p.name === 'Home' ? 'home' : 'folder'), 16), p.name)));
       renderPath(); refreshState(); draw(v);
     }
     const views = [['icons', 'Icons', 'slides-grid'], ['list', 'List', 'list-bullet'], ['columns', 'Columns', 'table']];
@@ -569,6 +580,7 @@
     const typeSel = MD.select(types.map((t, i) => [i, t.label]), cur);
     typeSel.addEventListener('change', () => {
       cur = +typeSel.value;
+      refreshState();
       if (!opening) nameInput.value = nameInput.value.trim().replace(/\.[\w]+$/, '') + '.' + types[cur].ext;
       go(types[cur].dir || normalDir || o.dir || dir);
     });

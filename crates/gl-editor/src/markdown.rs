@@ -1142,7 +1142,7 @@ fn toc_html(headings: &[Heading]) -> String {
             h.push_str("</ul>");
             depth -= 1;
         }
-        h.push_str(&format!("<li><a href=\"#{}\">{}</a></li>", escape_html(&hd.id), escape_html(&hd.text)));
+        h.push_str(&format!("<li class=\"t{}\"><a href=\"#{}\">{}</a></li>", hd.level, escape_html(&hd.id), escape_html(&hd.text)));
     }
     while depth > 0 {
         h.push_str("</ul>");

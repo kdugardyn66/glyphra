@@ -10,6 +10,7 @@ mod home;
 mod icons;
 mod open;
 mod pick;
+mod pipette;
 mod settings;
 mod shell;
 mod templates;

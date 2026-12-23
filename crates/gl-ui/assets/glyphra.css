@@ -674,3 +674,28 @@ select.model-pick:hover { background: var(--hover); }
 .md-settings-frame .pane-inner.wide { width: 100%; max-width: 820px; }
 .page.open-embedded { padding: 0; height: 100%; display: flex; }
 .open-frame { flex: 1; width: 100%; height: 100%; border: 0; display: block; }
+
+/* the chat in a document: over the pane the page keeps for it */
+.chat-overlay { position: absolute; z-index: 20; pointer-events: auto; display: flex; background: var(--bg); }
+.chat-overlay > .ai-panel, .chat-overlay > .ai-panel.wide { width: 100%; border-radius: 0; }
+.chat-overlay { overflow: hidden; }
+.chat-overlay > .ai-panel { min-height: 0; max-height: 100%; }
+.chat-overlay .ai-hero { flex: 1 1 auto; min-height: 0; overflow-y: auto; justify-content: flex-start; }
+.chat-overlay > .ai-panel { height: 100%; box-sizing: border-box; }
+.chat-overlay .chips { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.chat-overlay .ai-hero, .chat-overlay .topic-groups { flex: 0 0 auto; }
+.chat-overlay, .chat-overlay > .ai-panel { background: var(--chat-bg, var(--bg)); }
+.chat-overlay, .chat-overlay > .ai-panel { background: var(--panel); }
+.chat-overlay select { background: transparent; }
+.chat-overlay, .chat-overlay * { font-family: inherit; }
+.chat-overlay svg, .chat-overlay .mono, .chat-overlay code, .chat-overlay pre { font-family: revert; }
+.chat-overlay .ai-head h2 { font-size: 13px; font-weight: 700; }
+.chat-overlay .ai-head { padding: 4px 0 2px; }
+/* the model list shows the whole names: as wide as the composer, names may wrap */
+.chat-overlay .composer { position: relative; }
+.chat-overlay .model-row, .chat-overlay .model-row .pick { position: static; }
+.chat-overlay .pick-list { left: 0; right: 0; max-height: 260px; }
+.chat-overlay .pick-item .pick-name { white-space: normal; overflow: visible; text-overflow: clip; }
+.chat-overlay.covered { visibility: hidden; }
+.topic-groups.hidden { display: none; }
+.chat-overlay .topic-group.on { background: var(--chat-checked, var(--accent)); border-color: var(--chat-checked, var(--accent)); color: var(--chat-ink, #fff); }

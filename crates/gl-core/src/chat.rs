@@ -259,9 +259,20 @@ impl Group {
     /// The name on the switch (a translation key).
     pub fn label(self) -> &'static str {
         match self {
-            Group::Text => tx("Text"),
+            Group::Text => tx("Document"),
             Group::Spreadsheet => tx("Spreadsheet"),
-            Group::Slides => tx("Slides"),
+            Group::Slides => tx("Presentation"),
+        }
+    }
+
+    /// The group a Glyphra file belongs to by its extension (`.mdd`/`.mtd` text, `.mds`/`.mts`
+    /// sheets, `.mdp`/`.mtp` slides). A plain Markdown file has none: it may be any of the three.
+    pub fn of_extension(name: &str) -> Option<Group> {
+        match name.rsplit('.').next()?.to_ascii_lowercase().as_str() {
+            "mdd" | "mtd" => Some(Group::Text),
+            "mds" | "mts" => Some(Group::Spreadsheet),
+            "mdp" | "mtp" => Some(Group::Slides),
+            _ => None,
         }
     }
 
@@ -568,6 +579,15 @@ pub fn tool(title: &str) -> Option<ToolPrompt> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_file_type_decides_the_group_and_a_plain_markdown_file_has_none() {
+        use super::Group;
+        assert_eq!(Group::of_extension("Plan.mdd"), Some(Group::Text));
+        assert_eq!(Group::of_extension("Budget.MTS"), Some(Group::Spreadsheet));
+        assert_eq!(Group::of_extension("Deck.mdp"), Some(Group::Slides));
+        assert_eq!(Group::of_extension("notes.md"), None);
+    }
+
     use super::*;
     use crate::providers;
 

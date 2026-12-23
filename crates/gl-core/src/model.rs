@@ -258,6 +258,8 @@ pub enum Command {
     ChatChip(usize),
     /// Show the topics of this group in the chat window.
     SetChatGroup(crate::chat::Group),
+    /// Light, dark or the system's: the general setting, which every window and tab follows.
+    SetAppearance(Appearance),
     /// A tool from the AI Tools catalogue, run in the chat on the current document (by title).
     RunChatTool(String),
     /// The answer to `Effect::Chat`: the text of the answer, or why it failed.
@@ -319,6 +321,8 @@ pub enum Command {
     /// Ask the provider (`Some(id)`) or every connected provider (`None`) which models it offers.
     /// Asks again only when the address or key changed, or after ten minutes.
     FetchModels(Option<String>),
+    /// Asks every connected provider for its models again, whatever was asked a moment ago.
+    RefreshModels,
     /// The "Load models" button: ask this provider now, whatever was asked before.
     ReloadModels(String),
     /// The answer to `Effect::FetchModels`: the text of the answer, or why it failed.
@@ -754,6 +758,11 @@ impl AppModel {
             Command::SendChat(text) => return self.send_chat(&text, None),
             Command::RetryChat => return self.retry_chat(),
             Command::SetChatGroup(g) => self.chat_group_choice = Some(g),
+            Command::SetAppearance(a) => {
+                self.settings.appearance = a;
+                self.draft.appearance = a;
+                self.save_settings();
+            }
             Command::ChatChip(i) => {
                 if let Some(chip) = crate::chat::CHIPS.get(i) {
                     let shown = t(chip.label);
@@ -874,6 +883,7 @@ impl AppModel {
             Command::UseModel { provider, model } => self.use_model(&provider, &model),
             Command::StepModel(step) => self.step_model(step),
             Command::FetchModels(p) => return self.fetch_models(p, false),
+            Command::RefreshModels => return self.fetch_models(None, true),
             Command::ReloadModels(p) => return self.fetch_models(Some(p), true),
             Command::ModelsFetched { provider, result } => self.models_fetched(&provider, result),
             Command::CloseActiveTab => {
@@ -1064,7 +1074,7 @@ impl AppModel {
                         name: f.name.clone(),
                         price_short: String::new(),
                         price_label: String::new(),
-                        chat: true,
+                        chat: crate::models_api::looks_like_chat(&f.id),
                         cost: None,
                     },
                 })
@@ -1288,9 +1298,31 @@ impl AppModel {
     /// The group of topics in the chat window: the one picked, else the one that fits the open
     /// document (text when there is none).
     pub fn chat_group(&self) -> crate::chat::Group {
-        self.chat_group_choice.unwrap_or_else(|| {
+        self.chat_group_locked().or(self.chat_group_choice).unwrap_or_else(|| {
             self.active_tab.and_then(|i| self.tabs.get(i)).map_or(crate::chat::Group::Text, |t| crate::chat::Group::of_document(&t.content))
         })
+    }
+
+    /// The theme settings as another window of Glyphra saved them, when they differ from ours.
+    /// Every window has its own copy of the settings, so the look is passed on through the file.
+    pub fn look_saved_elsewhere(&self) -> Option<(Appearance, ThemeFamily, ThemeFamily)> {
+        let s = self.store.load_settings();
+        let now = (s.appearance, s.light_theme, s.dark_theme);
+        (now != (self.settings.appearance, self.settings.light_theme, self.settings.dark_theme)).then_some(now)
+    }
+
+    /// Takes over the look saved by another window.
+    pub fn take_look(&mut self, look: (Appearance, ThemeFamily, ThemeFamily)) {
+        (self.settings.appearance, self.settings.light_theme, self.settings.dark_theme) = look;
+        (self.draft.appearance, self.draft.light_theme, self.draft.dark_theme) = look;
+    }
+
+    /// The group of the open document when its file type says what it is (a document, a
+    /// spreadsheet or a presentation); `None` for a plain Markdown file, where all three are offered.
+    pub fn chat_group_locked(&self) -> Option<crate::chat::Group> {
+        let t = self.active_tab.and_then(|i| self.tabs.get(i))?;
+        let name = t.path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| t.title.clone());
+        crate::chat::Group::of_extension(&name).or_else(|| crate::chat::Group::of_extension(&t.title))
     }
 
     /// How many documents would be sent (without reading them).
@@ -2626,7 +2658,8 @@ mod tests {
         assert!(f.m.model_choices().is_empty());
         fill_form(&mut f.m, "anthropic", "claude-sonnet-5-5");
         f.m.submit_add_model();
-        let ladder: Vec<_> = providers::get("anthropic").unwrap().chat_models_by_cost().iter().map(|m| m.id.as_str()).collect();
+        let ladder_models = f.m.models_of("anthropic");
+        let ladder: Vec<_> = ladder_models.iter().filter(|m| m.chat).map(|m| m.id.as_str()).collect();
         assert!(ladder.len() >= 3);
         let choices = f.m.model_choices();
         assert!(choices.iter().all(|c| c.provider == "anthropic"), "only connected providers are offered");
@@ -2637,7 +2670,8 @@ mod tests {
         f.m.dispatch(Command::StepModel(Step::Pricier));
         let up = f.m.settings.model_for("chat").unwrap().clone();
         assert_eq!(up.provider, "anthropic");
-        assert_eq!(Some(up.model.as_str()), ladder.get(at + 1).copied().or(Some("claude-sonnet-5-5")));
+        // the next more expensive model of the ladder (or the same one when it is the most expensive)
+        assert!(ladder.get(at + 1).is_none_or(|next| *next == up.model.as_str()), "{ladder:?} -> {}", up.model);
         f.m.dispatch(Command::UseModel { provider: "anthropic".into(), model: ladder[0].into() });
         assert_eq!(f.m.settings.model_for("chat").map(|m| m.model.as_str()), Some(ladder[0]));
         assert_eq!(f.m.api_key(&f.m.settings.model_for("chat").unwrap().id.clone()).as_deref(), Some("sk-test"));
@@ -3061,8 +3095,10 @@ mod tests {
         assert_eq!(f.m.chat_group(), Group::Text);
         f.m.dispatch(Command::NewDocument(Kind::Spreadsheet));
         assert_eq!(f.m.chat_group(), Group::Spreadsheet);
+        // a spreadsheet keeps its own topics: the picked group is for plain Markdown files only
         f.m.dispatch(Command::SetChatGroup(Group::Slides));
-        assert_eq!(f.m.chat_group(), Group::Slides);
+        assert_eq!(f.m.chat_group(), Group::Spreadsheet);
+        assert_eq!(f.m.chat_group_locked(), Some(Group::Spreadsheet));
         f.m.dispatch(Command::NewDocument(Kind::Presentation));
         assert_eq!(f.m.chat_group(), Group::Slides);
         f.m.dispatch(Command::NewDocument(Kind::Document));

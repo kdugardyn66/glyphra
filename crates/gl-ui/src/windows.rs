@@ -20,6 +20,8 @@ enum Msg {
     Open(PathBuf),
     /// Move all your tabs into this window, then close.
     Gather(WindowId),
+    /// The X of the window was pressed: close the documents like File › Close Document, then the window.
+    Close,
 }
 
 /// Where a tab goes when it leaves its window.
@@ -27,6 +29,8 @@ enum Msg {
 enum Dest {
     NewWindow,
     Window(WindowId),
+    /// The tab is only closed (the window is closing).
+    Discard,
 }
 
 type Known = Vec<(WindowId, UnboundedSender<Msg>)>;
@@ -84,6 +88,19 @@ pub fn register(model: Signal<AppModel>) {
         while let Some(msg) = rx.recv().await {
             match msg {
                 Msg::Open(path) => shell::run(model, Command::OpenPathHere(path)),
+                Msg::Close => {
+                    let ctx = dioxus::desktop::window();
+                    ctx.set_visible(true);
+                    ctx.set_focus();
+                    if let Ok(mut c) = closing().lock() {
+                        c.insert(me);
+                    }
+                    start(model, Dest::Discard);
+                    // no documents: nothing to ask
+                    if model.read().tabs.is_empty() {
+                        close_for_real();
+                    }
+                }
                 Msg::Gather(into) => {
                     if let Ok(mut c) = closing().lock() {
                         c.insert(me);
@@ -151,7 +168,7 @@ fn next(model: Signal<AppModel>) {
             let me = dioxus::desktop::window().id();
             let last = closing().lock().map(|mut c| c.remove(&me)).unwrap_or(false);
             if last && model.read().tabs.is_empty() {
-                dioxus::desktop::window().close();
+                close_for_real();
             }
         }
     }
@@ -165,26 +182,36 @@ pub fn tab_done(model: Signal<AppModel>, id: u64) {
     let path = model.read().tabs.iter().find(|t| t.id == id).map(|t| t.path.clone()).filter(|p| p.is_file());
     shell::run(model, Command::CloseTabById(id));
     // a window of one document goes with its document (unless the document moves on)
-    let (Some(dest), Some(path)) = (dest, path) else {
+    let Some(dest) = dest else {
         close_if_empty(model);
         return;
     };
-    match dest {
-        Dest::NewWindow => shell::open_window(model, path),
-        Dest::Window(w) => {
-            if let Some((_, tx)) = windows().lock().ok().and_then(|ws| ws.iter().find(|(i, _)| *i == w).cloned()) {
-                let _ = tx.send(Msg::Open(path));
+    if let Some(path) = path {
+        match dest {
+            Dest::NewWindow => shell::open_window(model, path),
+            Dest::Window(w) => {
+                if let Some((_, tx)) = windows().lock().ok().and_then(|ws| ws.iter().find(|(i, _)| *i == w).cloned()) {
+                    let _ = tx.send(Msg::Open(path));
+                }
             }
+            Dest::Discard => {}
         }
     }
     next(model);
     close_if_empty(model);
 }
 
+/// The window closes now (its closing was only hidden while the documents were asked about).
+fn close_for_real() {
+    let ctx = dioxus::desktop::window();
+    ctx.set_close_behavior(dioxus::desktop::WindowCloseBehaviour::WindowCloses);
+    ctx.close();
+}
+
 /// A window of one document goes with its document.
 fn close_if_empty(model: Signal<AppModel>) {
     if model.read().bare && model.read().tabs.is_empty() {
-        dioxus::desktop::window().close();
+        close_for_real();
     }
 }
 
@@ -204,9 +231,15 @@ pub fn cancelled(model: Signal<AppModel>) {
 /// A window is being closed (its X, or the program quits): the hidden recovery copies of its
 /// documents go, unless a document has changes that are not saved.
 pub fn window_closing(id: WindowId) {
-    let model = OPEN_HERE.with(|w| w.borrow().iter().find(|(i, ..)| *i == id).map(|(_, m, _)| *m));
-    let Some(model) = model else { return };
+    let found = OPEN_HERE.with(|w| w.borrow().iter().find(|(i, ..)| *i == id).map(|(_, m, c)| (*m, c.clone())));
+    let Some((model, ctx)) = found else { return };
     forget_recovery(model);
+    // the X does what File › Close Document does: the window only hides for a moment, comes back
+    // for the question about unsaved changes and goes when the last document is closed
+    ctx.set_close_behavior(dioxus::desktop::WindowCloseBehaviour::WindowHides);
+    if let Some((_, tx)) = windows().lock().ok().and_then(|ws| ws.iter().find(|(i, _)| *i == id).cloned()) {
+        let _ = tx.send(Msg::Close);
+    }
 }
 
 /// The same for every window (the program quits).

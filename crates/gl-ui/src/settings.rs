@@ -1041,7 +1041,7 @@ fn DefaultFoldersPage() -> Element {
                                         onclick: move |_| {
                                             let start = model.read().default_folder(f);
                                             spawn(async move {
-                                                let mut d = rfd::AsyncFileDialog::new().set_title(t(f.label()));
+                                                let mut d = crate::shell::file_dialog().set_title(t(f.label()));
                                                 if start.is_dir() {
                                                     d = d.set_directory(&start);
                                                 }

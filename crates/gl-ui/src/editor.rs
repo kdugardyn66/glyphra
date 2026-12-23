@@ -247,11 +247,23 @@ await new Promise(() => {});
 "#;
 
 /// Receives what the pages ask of the desktop.
-async fn hub(model: Signal<AppModel>) {
+async fn hub(model: Signal<AppModel>, mut rects: Signal<std::collections::HashMap<u64, ([f64; 4], String)>>) {
     let mut eval = document::eval(HUB_JS);
     while let Ok(v) = eval.recv::<Value>().await {
         let Some(id) = v["tab"].as_u64() else { continue };
-        handle(model, id, v["msg"].clone());
+        let msg = v["msg"].clone();
+        // where the page keeps its chat pane (the chat is drawn over it), or that it does not
+        if msg["cmd"] == "chat-rect" {
+            let mut all = rects.write();
+            if msg["show"].as_bool().unwrap_or(false) {
+                let n = |k: &str| msg[k].as_f64().unwrap_or(0.0);
+                all.insert(id, ([n("x"), n("y"), n("w"), n("h")], msg["bg"].as_str().unwrap_or("").to_string()));
+            } else {
+                all.remove(&id);
+            }
+            continue;
+        }
+        handle(model, id, msg);
     }
 }
 
@@ -273,6 +285,54 @@ fn handle(model: Signal<AppModel>, id: u64, msg: Value) {
         }
         // File › Home: back to the Glyphra tab (or, in a window of its own, the Glyphra window)
         "home" => run(model, Command::ShowPage(gl_core::Page::Home)),
+        // Home › Glyphra: AI Chat shows or hides the panel, AI Tools opens the catalogue
+        // (with `open` it is a request for that state, so the pane and the chat never both show)
+        "ai-chat" => {
+            let want = msg["open"].as_bool();
+            if want.is_none_or(|w| w != model.read().ai_panel_visible()) {
+                run(model, Command::ToggleAiPanel);
+            }
+        }
+        // the pipette of the Home ribbon: the colour anywhere on the screen, or "unavailable" (the page then uses its own)
+        "pipette" => {
+            spawn(async move {
+                let picked = tokio::task::spawn_blocking(crate::pipette::sample).await.unwrap_or_else(|e| Err(e.to_string()));
+                let reply = match picked {
+                    Ok(Some(color)) => json!({"mdhost": {"op": "pipette", "color": color}}),
+                    Ok(None) => json!({"mdhost": {"op": "pipette", "cancelled": true}}),
+                    Err(error) => json!({"mdhost": {"op": "pipette", "error": error}}),
+                };
+                send(id, reply);
+            });
+        }
+        "ai-tools" => run(model, Command::ShowPage(gl_core::Page::AiTools)),
+        // the AI Tools pane of the page: the catalogue, and a tool to run on this document
+        "app-appearance" => {
+            let a = match msg["value"].as_str() {
+                Some("light") => gl_store::Appearance::Light,
+                Some("dark") => gl_store::Appearance::Dark,
+                _ => gl_store::Appearance::System,
+            };
+            run(model, Command::SetAppearance(a));
+        }
+        "ai-tools-list" => {
+            send(id, theme_message(&model.read().settings));
+            send(id, json!({"mdhost": {"op": "aiTools", "sections": crate::ai_tools::catalogue()}}));
+            send(id, json!({"mdhost": {"op": "aiPanel", "open": model.read().ai_panel_visible()}}));
+        }
+        "ai-tool" => {
+            if let Some(title) = msg["title"].as_str() {
+                if gl_core::chat::tool(title).is_some() {
+                    run(model, Command::RunChatTool(title.to_string()));
+                } else {
+                    let mut model = model;
+                    model.write().notify(
+                        gl_core::NoticeKind::Info,
+                        gl_core::tr("“{title}” arrives in a later version of Glyphra.", &[("title", &gl_core::t(title))]),
+                    );
+                }
+            }
+        }
         "quit" => crate::windows::tab_done(model, id),
         "close-cancelled" => crate::windows::cancelled(model),
         "open-external" => {
@@ -322,7 +382,7 @@ fn handle(model: Signal<AppModel>, id: u64, msg: Value) {
         }
         "open-dialog" => {
             spawn(async move {
-                let mut d = rfd::AsyncFileDialog::new().set_title(msg["title"].as_str().unwrap_or("Open"));
+                let mut d = crate::shell::file_dialog().set_title(msg["title"].as_str().unwrap_or("Open"));
                 d = add_filters(d, &msg["filters"]);
                 if let Some(dir) = msg["dir"].as_str().map(PathBuf::from).filter(|d| d.is_dir()) {
                     d = d.set_directory(dir);
@@ -379,7 +439,7 @@ fn add_filters(mut d: rfd::AsyncFileDialog, filters: &Value) -> rfd::AsyncFileDi
 
 /// Save As, with the choice of the file type: `{path, type}`; a plain one answers the path.
 async fn save_dialog(msg: &Value) -> Option<Value> {
-    let mut d = rfd::AsyncFileDialog::new().set_title(msg["title"].as_str().unwrap_or("Save As"));
+    let mut d = crate::shell::file_dialog().set_title(msg["title"].as_str().unwrap_or("Save As"));
     if let Some(dir) = msg["dir"].as_str().map(PathBuf::from).filter(|d| d.is_dir()) {
         d = d.set_directory(dir);
     }
@@ -443,8 +503,9 @@ pub fn Editors() -> Element {
     let model = use_context::<Signal<AppModel>>();
     // the tabs of this window that have an engine (not reactive: it is only read while drawing)
     let mine = use_hook(|| std::rc::Rc::new(std::cell::RefCell::new(HashSet::<u64>::new())));
+    let rects = use_signal(std::collections::HashMap::<u64, ([f64; 4], String)>::new);
     use_hook(|| {
-        spawn(hub(model));
+        spawn(hub(model, rects));
     });
     let m = model.read();
     // new documents and their recovery copies go to the documents folder of Glyphra
@@ -459,10 +520,71 @@ pub fn Editors() -> Element {
             (t.id, startup_of(&t.path, &t.title, fresh.as_ref()), m.active_tab == Some(i))
         })
         .collect();
+    let chat_open = m.ai_panel_visible();
+    let look = theme_message(&m.settings);
+    let chat_wide = m.chat_expanded;
+    let active_id = m.active_tab.and_then(|i| m.tabs.get(i)).map(|t| t.id);
     drop(m);
+    // the chat and the panes of the page take turns: tell the pages when the chat shows or hides
+    let last_chat = use_hook(|| std::rc::Rc::new(std::cell::Cell::new(None::<bool>)));
+    if last_chat.replace(Some(chat_open)).is_some_and(|was| was != chat_open) {
+        for (id, _, _) in &frames {
+            send(*id, json!({"mdhost": {"op": "aiPanel", "open": chat_open}}));
+        }
+    }
+    // every tab follows the general theme setting
+    let last_look = use_hook(|| std::rc::Rc::new(std::cell::RefCell::new(None::<Value>)));
+    if last_look.replace(Some(look.clone())).is_some_and(|was| was != look) {
+        for (id, _, _) in &frames {
+            send(*id, look.clone());
+        }
+    }
     prune(&mut mine.borrow_mut(), &frames.iter().map(|f| f.0).collect::<Vec<_>>());
+    let chat_rect = active_id.and_then(|id| rects.read().get(&id).cloned()).filter(|_| chat_open);
     rsx! {
         div { class: "editors",
+            // the chat of a document is a pane of its page: drawn here, over the room the page keeps for it
+            if let Some(([x, y, w, h], bg)) = chat_rect {
+                {
+                    let w = if chat_wide { w.max(560.0) } else { w };
+                    // the colours of the page's panes (background, border, text, dimmed text, hover)
+                    let c: Vec<&str> = bg.split('|').collect();
+                    // a dark pane gets dark form controls (the model list) and the other way round
+                    let dark = c.first().is_some_and(|b| {
+                        let n: Vec<f64> = b
+                            .trim_start_matches("rgba(")
+                            .trim_start_matches("rgb(")
+                            .trim_end_matches(')')
+                            .split(',')
+                            .filter_map(|x| x.trim().parse().ok())
+                            .collect();
+                        n.len() >= 3 && (n[0] + n[1] + n[2]) / 3.0 < 128.0
+                    });
+                    let scheme = if dark { "dark" } else { "light" };
+                    // light: white with black letters; dark: the dark of the page with white letters
+                    let (fill, ink) = match (dark, c.first()) {
+                        (true, Some(b)) => (b.to_string(), "#ffffff"),
+                        _ => ("#ffffff".to_string(), "#000000"),
+                    };
+                    let vars = match c.as_slice() {
+                        [b, line, text, dim, hover, font, checked, accent_ink, covered] if !b.is_empty() => {
+                            let hide = "";
+                            let _ = (b, text);
+                            format!(
+                            "--panel: {fill}; --field: {fill}; --bg: {fill}; --window: {fill}; --rail: {fill}; --border: {line}; --border-strong: {line}; --text: {ink}; --muted: {dim}; --faint: {dim}; --hover: {hover}; --card: {fill}; --card-hover: {hover}; --active: {hover}; color: {ink}; color-scheme: {scheme}; font-family: {font}; --chat-checked: {checked}; --chat-ink: {accent_ink}; {hide}"
+                        )}
+                        _ => String::new(),
+                    };
+                    let covered = bg.ends_with("|1");
+                    rsx! {
+                div {
+                    class: if covered { "chat-overlay covered" } else { "chat-overlay" },
+                    style: "left: {x}px; top: {y}px; width: {w}px; bottom: {h}px; {vars}",
+                    crate::ai_panel::AiPanel {}
+                }
+                    }
+                }
+            }
             // every tab has a slot of its own, kept by the tab's number: a frame that is not
             // kept is pointed at another page, and its unsaved edits would be gone
             for (id , startup , active) in frames {
@@ -484,4 +606,24 @@ pub fn Editors() -> Element {
             }
         }
     }
+}
+
+/// The general theme setting as the page names it.
+fn appearance_name(a: gl_store::Appearance) -> &'static str {
+    match a {
+        gl_store::Appearance::Light => "light",
+        gl_store::Appearance::Dark => "dark",
+        gl_store::Appearance::System => "system",
+    }
+}
+
+/// What the pages need to look like the rest of Glyphra: light, dark or the system's, and the
+/// colour family chosen for each.
+fn theme_message(s: &gl_store::Settings) -> Value {
+    json!({"mdhost": {
+        "op": "appTheme",
+        "appearance": appearance_name(s.appearance),
+        "light": s.light_theme.light_id(),
+        "dark": s.dark_theme.dark_id(),
+    }})
 }

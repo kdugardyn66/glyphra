@@ -144,7 +144,7 @@ fn part(p: Part) -> Vec<Block> {
     match p {
         Part::Start => vec![
             P(
-                "Glyphra is an editor for Markdown documents, presentations and spreadsheets, with an AI assistant next to your text. It runs on macOS, Windows and Linux. This manual describes version 0.2.4.",
+                "Glyphra is an editor for Markdown documents, presentations and spreadsheets, with an AI assistant next to your text. It runs on macOS, Windows and Linux. This manual describes version 0.3.0.",
             ),
             Shot("home", "The Home page: create a document, or go back to something you opened before."),
             H("What is where"),

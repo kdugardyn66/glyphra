@@ -84,6 +84,116 @@
     update(u) { if (u.docChanged) this.decorations = bandDecorations(u.view); }
   }, { decorations: (v) => v.decorations });
 
+  // Lists with their own look (bullet library, number types and formats, multilevel lists) show their markers in the
+  // editor too: the text stays "- item" / "1. item", the marker is drawn as the list will look.
+  const LIST_LINE = /^(\s*)([-*+]|\d{1,9}[.)])(?=\s)/;
+  const OLD_NUMBERS = { 'md-dec-paren': ['dec', ')'], 'md-upper-alpha': ['ua', '.'], 'md-lower-alpha': ['la', '.'], 'md-lower-alpha-paren': ['la', ')'], 'md-lower-roman': ['lr', '.'], 'md-upper-roman': ['ur', '.'], 'md-lower-roman-paren': ['lr', ')'] };
+  const BULLET_GLYPH = { disc: '•', circle: '○', square: '▪' };
+  const styleProps = (css) => { const p = {}; for (const part of css.split(';')) { const k = part.indexOf(':'); if (k > 0) p[part.slice(0, k).trim()] = part.slice(k + 1).trim(); } return p; };
+  const unquote = (v) => v.replace(/^'|'$/g, '');
+  function bulletMark(props, level, stack) {
+    if (props['--md-ml'] !== undefined) return numberMark(props, stack, level);
+    const v = props['--md-b' + Math.min(level + 1, 3)];
+    if (v === undefined) return null;
+    if (v === 'none') return null;
+    return BULLET_GLYPH[v] || (v.startsWith("'") ? unquote(v).trim() : null);
+  }
+  function numberMark(props, stack, level) {
+    const num = MD.numText;
+    if (!num) return null;
+    const count = (l) => stack[l].n + (parseInt(props['--md-s' + (l + 1)], 10) || 0);
+    if (props['--md-ml'] !== undefined) {
+      const expr = props['--md-m' + Math.min(level + 1, 6)];
+      if (!expr) return null;
+      let out = '';
+      expr.replace(/'([^']*)'|counter\(ml(\d),\s*([\w-]+)\)/g, (_, text, j, style) => {
+        if (text !== undefined) out += text;
+        else { const l = +j - 1, id = MD.numIdOf(style); out += l < stack.length ? num(id, count(l)) : ''; }
+        return '';
+      });
+      return out.trim();
+    }
+    if (props['--md-legal'] !== undefined) return stack.slice(0, level + 1).map((_, l) => count(l)).join('.') + '.';
+    const raw = props['--md-n' + Math.min(level + 1, 3)] || props['--md-n1'];
+    const [id, sep] = OLD_NUMBERS[raw] || (raw === 'upper-alpha' ? ['ua', '.'] : raw === 'lower-alpha' ? ['la', '.'] : raw === 'lower-roman' ? ['lr', '.'] : raw === 'upper-roman' ? ['ur', '.'] : ['dec', '.']);
+    return num(id, count(level)) + sep;
+  }
+  function listMarkDecorations(view) {
+    const out = [], doc = view.state.doc;
+    let props = null, stack = [], fence = false, depth = 0;
+    for (let i = 1; i <= doc.lines; i++) {
+      const line = doc.line(i), text = line.text;
+      if (/^\s*(```|~~~)/.test(text)) fence = !fence;
+      if (fence) continue;
+      if (props && !/^<\/div>\s*$/.test(text)) {
+        const inner = /^<div\s+style="([^"]*--md-(?:b\d|n\d|ml|legal)[^"]*)"\s*>\s*$/.exec(text);
+        if (inner) { props = { ...props, ...styleProps(inner[1]) }; depth++; continue; }
+      }
+      if (!props) {
+        const open = /^<div\s+style="([^"]*--md-(?:b\d|n\d|ml|legal)[^"]*)"\s*>\s*$/.exec(text);
+        if (open) { props = styleProps(open[1]); stack = []; depth = 1; }
+        continue;
+      }
+      if (/^<\/div>\s*$/.test(text)) { if (--depth <= 0) props = null; continue; }
+      if (!text.trim()) continue;
+      const m = LIST_LINE.exec(text);
+      if (!m) { if (!/^\s/.test(text)) stack = []; continue; }
+      const indent = m[1].replace(/\t/g, '    ').length;
+      while (stack.length && indent < stack[stack.length - 1].indent) stack.pop();
+      if (!stack.length || indent > stack[stack.length - 1].indent) stack.push({ indent, n: 0 });
+      const level = stack.length - 1, ordered = /\d/.test(m[2]);
+      if (ordered || props['--md-ml'] !== undefined) stack[level].n++;
+      const shown = ordered ? numberMark(props, stack, level) : bulletMark(props, level, stack);
+      if (shown && shown !== m[2]) out.push(Decoration.mark({ class: 'cm-lm', attributes: { 'data-mk': shown } }).range(line.from + m[1].length, line.from + m[1].length + m[2].length));
+    }
+    return Decoration.set(out);
+  }
+  const listMarks = ViewPlugin.fromClass(class {
+    constructor(v) { this.decorations = listMarkDecorations(v); }
+    update(u) { if (u.docChanged) this.decorations = listMarkDecorations(u.view); }
+  }, { decorations: (v) => v.decorations });
+
+  const HEAD_FM = /^---\r?\n([\s\S]*?)\r?\n(---|\.\.\.)\r?\n?/;
+  // Numbered headings (front matter `numbered:`) show their numbers in the editor too, after the #'s.
+  const HEAD_STYLES = { 'decimal-leading-zero': (n) => String(n).padStart(2, '0') };
+  const cssNumber = (style, n) => (HEAD_STYLES[style] ? HEAD_STYLES[style](n) : MD.numText ? MD.numText(MD.numIdOf(style), n) : String(n));
+  function headingExprs(text) {
+    const fm = {}, m0 = HEAD_FM.exec(text);
+    if (m0) for (const l of m0[1].split(/\r?\n/)) { const mm = /^([A-Za-z_][\w-]*)\s*:\s*(.*)$/.exec(l); if (mm) fm[mm[1]] = mm[2].trim().replace(/^["']|["']$/g, ''); }
+    const v = String(fm.numbered || '').toLowerCase();
+    if (!v || /^(false|no|off)$/.test(v)) return null;
+    if (v === 'custom') return MD.headingExprs ? MD.headingExprs(fm['numbered-levels']) : null;
+    return MD.headingPresets && MD.headingPresets[/^(true|yes|on)$/.test(v) ? 'true' : v] || null;
+  }
+  function headingDecorations(state) {
+    const text = state.doc.toString(), exprs = headingExprs(text);
+    if (!exprs) return Decoration.none;
+    const out = [], doc = state.doc, n = [0, 0, 0, 0, 0, 0, 0];
+    const fm = HEAD_FM.exec(text);
+    let fence = false;
+    const firstLine = fm ? doc.lineAt(fm[0].length).number : 1;
+    for (let i = firstLine; i <= doc.lines; i++) {
+      const line = doc.line(i);
+      if (/^\s*(```|~~~)/.test(line.text)) fence = !fence;
+      if (fence) continue;
+      const m = /^(#{1,6})(\s)/.exec(line.text);
+      if (!m) continue;
+      const level = m[1].length;
+      n[level]++;
+      for (let j = level + 1; j <= 6; j++) n[j] = 0;
+      const expr = exprs[level - 1];
+      if (!expr) continue;
+      let shown = '';
+      expr.replace(/'([^']*)'|counter\(n(\d)(?:,\s*([\w-]+))?\)/g, (_, lit, j, style) => { shown += lit !== undefined ? lit : cssNumber(style || 'decimal', n[+j]); return ''; });
+      out.push(Decoration.mark({ class: 'cm-hn', attributes: { 'data-hn': shown } }).range(line.from + level, line.from + level + 1));
+    }
+    return Decoration.set(out);
+  }
+  const headingMarks = ViewPlugin.fromClass(class {
+    constructor(v) { this.decorations = headingDecorations(v.state); }
+    update(u) { if (u.docChanged) this.decorations = headingDecorations(u.state); }
+  }, { decorations: (v) => v.decorations });
+
   // YAML front matter (--- … --- at the very top) is one block, not a setext heading.
   const frontMatter = {
     defineNodes: [{ name: 'FrontMatter', block: true, style: CM.tags.meta }],
@@ -132,11 +242,14 @@
         CM.indentOnInput(),
         CM.bracketMatching(),
         EditorState.allowMultipleSelections.of(true),
-        CM.search({ top: true }),
+        // the search panel of CodeMirror is not used: Ctrl+F and the search commands open the Find & Replace pane
+        CM.search({ top: true, createPanel: (v) => ({ dom: document.createElement('div'), mount() { queueMicrotask(() => { CM.closeSearchPanel(v); MD.openFindPane(); }); } }) }),
         CM.markdown({ base: CM.markdownLanguage, codeLanguages: CM.codeLanguages, extensions: [frontMatter] }),
         CM.syntaxHighlighting(highlight),
         CM.scrollPastEnd(),
         bands,
+        listMarks,
+        headingMarks,
         comp.lines.of(o.lineNumbers ? CM.lineNumbers() : []),
         comp.wrap.of(o.wrap ? EditorView.lineWrapping : []),
         comp.spell.of(EditorView.contentAttributes.of({ spellcheck: o.spellcheck ? 'true' : 'false', autocorrect: 'off', autocapitalize: 'off', 'aria-label': 'Markdown editor' })),
@@ -371,6 +484,67 @@
   }
   E.toggleLines = toggleLines;
 
+  /** Selects the whole list (or paragraph) around the cursor: the lines up to the nearest blank ones. */
+  E.selectList = () => {
+    const st = view.state, doc = st.doc;
+    let a = doc.lineAt(st.selection.main.from).number, b = doc.lineAt(st.selection.main.to).number;
+    const blank = (n) => doc.line(n).text.trim() === '';
+    while (a > 1 && !blank(a - 1)) a--;
+    while (b < doc.lines && !blank(b + 1)) b++;
+    // the tags of a wrapper are not part of the list
+    const tag = (n) => /^\s*(<div\b[^>]*>|<\/div>)\s*$/.test(doc.line(n).text) || blank(n);
+    while (a < b && tag(a)) a++;
+    while (b > a && tag(b)) b--;
+    view.dispatch({ selection: { anchor: doc.line(a).from, head: doc.line(b).to } });
+  };
+
+  /** Is the cursor (selection) inside <tag>…</tag>? */
+  E.inTag = (tag) => {
+    const st = view.state, { from, to } = st.selection.main, text = st.doc.toString();
+    const open = text.lastIndexOf('<' + tag + '>', from), close = text.indexOf('</' + tag + '>', to);
+    return open >= 0 && close >= 0 && text.indexOf('</' + tag + '>', open) >= close;
+  };
+
+  /**
+   * Makes the selected lines a list of one kind, whatever they were: {kind: 'bullet', marker: '-'|'*'|'+'},
+   * {kind: 'number', delim: '.'|')', start}, {kind: 'task'}, or {kind: 'none'} (takes the markers away).
+   */
+  E.setList = (o) => {
+    const lines = selectedLines().filter((l, i, all) => all.length === 1 || l.text.trim() !== '');
+    const changes = [];
+    const levels = []; // nested items count on their own (1. 2. 3. with 1. 2. beneath each) and sit under the text of their parent
+    for (const l of lines) {
+      const m = LIST_RE.exec(l.text);
+      const indent = m[1].replace(/\t/g, '    ').length;
+      while (levels.length && indent < levels[levels.length - 1].indent) levels.pop();
+      if (!levels.length || indent > levels[levels.length - 1].indent) levels.push({ indent, n: levels.length ? 0 : (o.start || 1) - 1, at: levels.length ? levels[levels.length - 1].at + levels[levels.length - 1].width : 0, width: 0 });
+      const lv = levels[levels.length - 1];
+      const mk = o.kind === 'none' ? '' : o.kind === 'bullet' ? (o.marker || '-') + ' ' : o.kind === 'task' ? '- [ ] ' : (++lv.n) + (o.delim || '.') + ' ';
+      lv.width = mk.length;
+      const pad = o.kind === 'none' ? m[1] : ' '.repeat(lv.at);
+      changes.push({ from: l.from, to: l.from + m[1].length + (m[2] || '').length, insert: pad + mk });
+    }
+    view.dispatch({ changes, scrollIntoView: true, userEvent: 'input' });
+    view.focus();
+  };
+
+  /** Changes the case of the selection (or the word at the cursor): upper, lower, title, sentence, toggle. */
+  E.changeCase = (mode) => {
+    const st = view.state;
+    let { from, to } = st.selection.main;
+    if (from === to) { const w = st.wordAt(from); if (!w) return false; from = w.from; to = w.to; }
+    const s = st.sliceDoc(from, to);
+    const out = mode === 'upper' ? s.toUpperCase()
+      : mode === 'lower' ? s.toLowerCase()
+      : mode === 'title' ? s.toLowerCase().replace(/(^|[\s(\[{"'“‘-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase())
+      : mode === 'sentence' ? s.toLowerCase().replace(/(^|[.!?]\s+|\n\s*)(\p{L})/gu, (m, a, b) => a + b.toUpperCase())
+      : [...s].map((c) => (c === c.toUpperCase() ? c.toLowerCase() : c.toUpperCase())).join('');
+    if (out === s) return true;
+    view.dispatch({ changes: { from, to, insert: out }, selection: { anchor: from, head: from + out.length }, userEvent: 'input' });
+    view.focus();
+    return true;
+  };
+
   /** Heading level 1–6 for the selected lines; 0 = Normal text. */
   function setHeading(level) {
     const changes = [];
@@ -476,6 +650,40 @@
    * place; otherwise the selection is wrapped: a <span> within a line, a <div> around lines.
    * An element left without properties is removed. opts.block: always a <div> (whole paragraphs).
    */
+  /**
+   * Gives the list under the selection one look: every list wrapper (<div style="--md-…">) that touches the selection
+   * is taken away and, unless props is empty, one new wrapper is put around what they held.
+   * Returns false when no list wrapper touches the selection.
+   */
+  E.restyleList = (props) => {
+    const st = view.state, doc = st.doc;
+    const { from, to } = st.selection.main;
+    const pairs = [], stack = [];
+    for (let n = 1; n <= doc.lines; n++) {
+      const l = doc.line(n);
+      const o = /^\s*<div\b([^>]*)>\s*$/.exec(l.text);
+      if (o) { stack.push({ open: l, style: o[1] }); continue; }
+      if (/^\s*<\/div>\s*$/.test(l.text) && stack.length) { const p = stack.pop(); pairs.push({ open: p.open, close: l, style: p.style }); }
+    }
+    const isList = (p) => /--md-(b\d|n\d|ml|legal)/.test(p.style);
+    const hit = pairs.filter((p) => isList(p) && p.open.from <= to && p.close.to >= from);
+    if (!hit.length) return false;
+    const a = Math.min(...hit.map((p) => p.open.from)), z = Math.max(...hit.map((p) => p.close.to));
+    const tags = new Set();
+    for (const p of hit) { tags.add(p.open.number); tags.add(p.close.number); }
+    const first = doc.lineAt(a).number, last = doc.lineAt(z).number;
+    const body = [];
+    for (let n = first; n <= last; n++) if (!tags.has(n)) body.push(doc.line(n).text);
+    const content = body.join('\n').replace(/^\s*\n/, '').replace(/\n\s*$/, '').replace(/^(\s*\n)+/, '').replace(/(\n\s*)+$/, '');
+    const m = new Map();
+    for (const [k, v] of Object.entries(props)) if (v != null && v !== '') m.set(k, v);
+    const open = m.size ? '<div style="' + styleText(m) + '">\n\n' : '';
+    const text = open + content + (m.size ? '\n\n</div>' : '');
+    view.dispatch({ changes: { from: a, to: z, insert: text }, selection: { anchor: a + open.length, head: a + open.length + content.length }, userEvent: 'input' });
+    view.focus();
+    return true;
+  };
+
   E.applyStyle = (props, opts) => {
     opts = opts || {};
     const st = view.state;
@@ -484,6 +692,8 @@
     const cursorOnly = from === to;
     const around = enclosing(text, from, to);
     let target = around.find((e) => fills(text, e, from, to)) || null;
+    // a list's look replaces the look the list has already (the selection may be only a part of that element)
+    if (!target && opts.reuse) target = around.find((e) => e.tag === 'div' && [...parseStyle(e.style).keys()].some((k) => /^--md-(b\d|n\d|ml|legal)/.test(k))) || null;
     if (!target && cursorOnly && around.length && around[0].tag === 'span') target = around[0];
     // only removing: use the nearest element that has the property
     const removing = Object.values(props).every((v) => v == null);
@@ -501,6 +711,17 @@
         let a = target.openFrom, b = target.openTo, c = target.closeFrom, d = target.closeTo;
         if (target.tag === 'div') { while (b < c && /\s/.test(text[b])) b++; while (c > b && /\s/.test(text[c - 1])) c--; }
         changes = [{ from: a, to: b, insert: '' }, { from: c, to: d, insert: '' }];
+      }
+      if (opts.reuse) {
+        // older wrappers of the same list are taken away, so only one look remains
+        for (const x of around) {
+          if (x === target || x.tag !== 'div' || ![...parseStyle(x.style).keys()].some((k) => /^--md-(b\d|n\d|ml|legal|m\d|s\d|lp|bp|bw|bg|ba|bl|j)/.test(k))) continue;
+          let b = x.openTo, c = x.closeFrom;
+          while (b < c && /\s/.test(text[b])) b++;
+          while (c > b && /\s/.test(text[c - 1])) c--;
+          changes.push({ from: x.openFrom, to: b, insert: '' }, { from: c, to: x.closeTo, insert: '' });
+        }
+        changes.sort((p, q) => p.from - q.from);
       }
       view.dispatch({ changes, userEvent: 'input' });
       view.focus();

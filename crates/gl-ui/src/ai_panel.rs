@@ -10,6 +10,7 @@ use gl_core::chat::{self, Group, Role};
 use gl_core::{AppModel, Command, NoticeKind, SettingsSection, Step, t, tr};
 
 /// The last entry of the model list: connect another model or provider.
+const REFRESH_MODELS: &str = "__refresh_models";
 const ADD_PROVIDER: &str = "::add";
 
 /// Which pop-up menu is open.
@@ -36,7 +37,7 @@ pub fn AiPanel() -> Element {
     let mut model = use_context::<Signal<AppModel>>();
     let mut menu = use_signal(|| None::<Menu>);
     let mut draft = use_signal(String::new);
-    let (choices, has_model, chat, busy, error, expanded, use_doc, doc_name, files, chats, group, tab_id) = {
+    let (choices, has_model, chat, busy, error, expanded, use_doc, doc_name, files, chats, group, tab_id, locked) = {
         let m = model.read();
         (
             m.model_choices(),
@@ -51,6 +52,7 @@ pub fn AiPanel() -> Element {
             m.chats.clone(),
             m.chat_group(),
             m.active_tab.and_then(|i| m.tabs.get(i)).map(|t| t.id),
+            m.chat_group_locked().is_some(),
         )
     };
     let current = choices.iter().find(|c| c.current).map(|c| format!("{}::{}", c.provider, c.model)).unwrap_or_default();
@@ -174,7 +176,7 @@ pub fn AiPanel() -> Element {
                     }
                     p { {t("Your AI Chat for documents")} }
                 }
-                Topics { group, busy, on_pick: move |_| {} }
+                Topics { group, locked, busy, on_pick: move |_| {} }
             }
             div { class: "composer",
                 if menu() == Some(Menu::Context) {
@@ -201,13 +203,13 @@ pub fn AiPanel() -> Element {
                 if menu() == Some(Menu::Topics) {
                     div { class: "menu-backdrop", onclick: move |_| menu.set(None) }
                     div { class: "chat-menu up topics-menu",
-                        Topics { group, busy, on_pick: move |_| menu.set(None) }
+                        Topics { group, locked, busy, on_pick: move |_| menu.set(None) }
                     }
                 }
                 if menu() == Some(Menu::Tools) {
                     div { class: "menu-backdrop", onclick: move |_| menu.set(None) }
                     div { class: "chat-menu up tools",
-                        for sec in SECTIONS {
+                        for sec in SECTIONS.iter().filter(|s| crate::ai_tools::fits(s.accent, group)) {
                             div { key: "{sec.title}", class: "menu-group", {t(sec.title)} }
                             for (title , desc) in sec.tools.iter().copied().filter(|(title, _)| chat::tool(title).is_some()) {
                                 button {
@@ -271,11 +273,16 @@ pub fn AiPanel() -> Element {
                             items: choices
                                 .iter()
                                 .map(|c| PickItem { id: format!("{}::{}", c.provider, c.model), name: c.name.clone(), hint: c.price.clone(), group: c.provider_name.clone() })
-                                .chain(std::iter::once(PickItem { id: ADD_PROVIDER.to_string(), name: t("Add another provider…"), hint: String::new(), group: t("More") }))
+                                .chain([
+                                    PickItem { id: REFRESH_MODELS.to_string(), name: t("Refresh the model lists"), hint: String::new(), group: t("More") },
+                                    PickItem { id: ADD_PROVIDER.to_string(), name: t("Add another provider…"), hint: String::new(), group: t("More") },
+                                ])
                                 .collect::<Vec<_>>(),
                             onopen: move |_| run(model, Command::FetchModels(None)),
                             onpick: move |v: String| {
-                                if v == ADD_PROVIDER {
+                                if v == REFRESH_MODELS {
+                                    run(model, Command::RefreshModels);
+                                } else if v == ADD_PROVIDER {
                                     run(model, Command::OpenSettings(SettingsSection::AiModels));
                                     model.write().begin_add_model();
                                 } else if let Some((p, m)) = v.split_once("::") {
@@ -334,11 +341,12 @@ pub fn AiPanel() -> Element {
 /// The topics of the chat window: a switch between Text, Spreadsheet and Slides, and the
 /// topics of the group in front.
 #[component]
-fn Topics(group: Group, busy: bool, on_pick: EventHandler<()>) -> Element {
+fn Topics(group: Group, locked: bool, busy: bool, on_pick: EventHandler<()>) -> Element {
     let model = use_context::<Signal<AppModel>>();
     rsx! {
-        div { class: "topic-groups", role: "tablist",
-            for g in Group::ALL {
+        // a document, spreadsheet or presentation has its own topics; only a plain .md file picks
+        div { class: if locked { "topic-groups hidden" } else { "topic-groups" }, role: "tablist",
+            for g in Group::ALL.into_iter().filter(|_| !locked) {
                 button {
                     key: "{g.label()}",
                     role: "tab",

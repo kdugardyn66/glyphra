@@ -173,6 +173,9 @@ pub struct RegionFormat {
     pub long_date: String,
     pub short_time: String,
     pub long_time: String,
+    /// Short and long date with time, for Insert › Date & time; empty = the date and the time joined.
+    pub short_datetime: String,
+    pub long_datetime: String,
     pub decimal: String,
     pub thousands: String,
     pub currency_symbol: String,
@@ -217,7 +220,15 @@ impl RegionSettings {
     }
     /// The formats in force.
     pub fn effective(&self, system_country: &str) -> RegionFormat {
-        if self.manual { self.custom.clone() } else { country_defaults(self.country(system_country)) }
+        let mut f = if self.manual { self.custom.clone() } else { country_defaults(self.country(system_country)) };
+        // settings saved before these two existed have them empty
+        if f.short_datetime.trim().is_empty() {
+            f.short_datetime = format!("{} {}", f.short_date, f.short_time);
+        }
+        if f.long_datetime.trim().is_empty() {
+            f.long_datetime = format!("{} {}", f.long_date, f.short_time);
+        }
+        f
     }
 }
 
@@ -319,6 +330,8 @@ pub fn country_defaults(code: &str) -> RegionFormat {
             long_date: "d MMMM yyyy".into(),
             short_time: "HH:mm".into(),
             long_time: "HH:mm:ss".into(),
+            short_datetime: "dd/MM/yyyy HH:mm".into(),
+            long_datetime: "d MMMM yyyy HH:mm".into(),
             decimal: ".".into(),
             thousands: ",".into(),
             currency_symbol: "€".into(),
@@ -343,6 +356,8 @@ pub fn country_defaults(code: &str) -> RegionFormat {
         long_date: c.long_date.clone(),
         short_time: c.short_time.clone(),
         long_time: c.long_time.clone(),
+        short_datetime: format!("{} {}", c.short_date, c.short_time),
+        long_datetime: format!("{} {}", c.long_date, c.short_time),
         decimal: c.decimal.clone(),
         thousands: c.thousands.clone(),
         currency_symbol: c.symbol.clone(),
@@ -428,5 +443,24 @@ mod tests {
     fn units() {
         assert!((Temperature::Fahrenheit.from_celsius(100.0) - 212.0).abs() < 1e-9);
         assert!((Length::Point.from_cm(2.54) - 72.0).abs() < 1e-9);
+    }
+}
+
+#[cfg(test)]
+mod datetime_tests {
+    use super::*;
+
+    #[test]
+    fn date_and_time_formats_exist_and_fill_old_settings() {
+        let be = country_defaults("BE");
+        assert_eq!(be.short_datetime, format!("{} {}", be.short_date, be.short_time));
+        // settings saved before these existed come back with them filled in
+        let old = RegionSettings {
+            manual: true,
+            custom: RegionFormat { short_datetime: String::new(), long_datetime: String::new(), ..be.clone() },
+            ..RegionSettings::default()
+        };
+        let f = old.effective("BE");
+        assert_eq!(f.long_datetime, format!("{} {}", be.long_date, be.short_time));
     }
 }

@@ -3,6 +3,8 @@
 Markdown documents and presentations in one workspace, with AI and team
 collaboration. Rust and Dioxus; macOS, Linux and Windows.
 
+**Version 0.3.1** — Insert ribbon: Image (from file, from clipboard), diagrams (Mermaid, Graphviz, PlantUML, WaveDrom), chart gallery with all OnlyOffice types (incl. 3D), SmartArt, Include file (file symbol with name, copied into the file folder), code blocks per group plus runnable code, equations with previews; Cover Page moved to Design, new References tab (Table of Contents).
+
 **Version 0.3.0** — the Home ribbon: Glyphra (AI Chat, AI Tools), Clipboard, Font (change case, badges, highlight, font color), Paragraph (bullets, numbering, multilevel list, alignment, shading, quote, line, callouts, code blocks by language group), Styles (Normal, Heading 1–6, Code, Quote, Title, Subtitle) and Find & Replace.
 
 **Version 0.2.4** — Open file: Tabbed (a Glyphra tab plus one tab per document, menu hidden on document tabs) or Windowed (each document in its own window without tabs).

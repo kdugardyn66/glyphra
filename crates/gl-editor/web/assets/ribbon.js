@@ -7,11 +7,29 @@
 
   // ------------------------------------------------------------------ menus for split buttons
   const menus = {
-    diagram: () => MD.diagrams.map((d) => ({ label: d.name, icon: d.icon, cmd: 'insert.diagram', args: { id: d.id } })),
-    chart: () => MD.charts.map((d) => ({ label: d.name, icon: d.icon, cmd: 'insert.chart', args: { id: d.id } })),
+    diagram: () => {
+      // Mermaid, Graphviz, PlantUML (UML diagrams, Other diagrams), WaveDrom: each a submenu
+      const top = { Mermaid: 'dg-flow', Graphviz: 'dg-graphviz', PlantUML: 'dg-plantuml', WaveDrom: 'dg-wavedrom' };
+      const leaf = (d) => ({ label: d.name, icon: d.icon, cmd: 'insert.diagram', args: { id: d.id } });
+      return Object.keys(top).map((g) => {
+        const all = MD.diagrams.filter((d) => d.group === g);
+        const subs = [...new Set(all.map((d) => d.sub).filter(Boolean))];
+        const children = subs.length ? subs.map((s) => ({ label: s, icon: top[g], children: all.filter((d) => d.sub === s).map(leaf) })) : all.map(leaf);
+        return { label: g, icon: top[g], children };
+      });
+    },
+    image: () => [{ label: 'Image from file…', icon: 'picture', cmd: 'insert.picture' }, { label: 'Image from clipboard…', icon: 'picture-clipboard', cmd: 'insert.pictureClipboard' }],
+    chart: (anchor) => { MD.chartGallery(anchor); return null; },
+    include: () => [{ label: 'File as a symbol with its name…', icon: 'file-doc', cmd: 'insert.import' }, { label: 'Content of a file (@import)…', icon: 'file-text', cmd: 'insert.importContent' }],
+    smartart: () => MD.smartart.map((d) => ({ label: d.name, icon: d.icon, cmd: 'insert.smartart', args: { type: d.type } })),
     callout: () => MD.callouts.map((c) => ({ label: c.name, icon: 'callout', sub: c.text, cmd: 'insert.callout', args: { id: c.id }, preview: h('span.md-callout-dot.md-co-' + c.id.toLowerCase()) })),
-    code: () => [...MD.codeLanguages.map(([id, name]) => ({ label: name, icon: 'code-block', cmd: 'insert.code', args: { lang: id } })), { sep: true }, { label: 'Python that runs (code chunk)', icon: 'run', cmd: 'insert.code', args: { lang: 'python', run: true, code: 'import math\nprint(f"π ≈ {math.pi:.5f}")' } }],
-    math: () => MD.equations.map((q) => (q.inline ? { label: q.name, icon: 'sigma', cmd: 'insert.mathInline', shortcut: 'Mod+Shift+M' } : { label: q.name, icon: 'math', cmd: 'insert.math', args: { tex: q.tex }, sub: q.tex && !q.tex.includes(E.SEL) ? q.tex.replace(/\n/g, ' ').slice(0, 42) : '' })),
+    code: () => [
+      ...MD.codeGroups.map(([g, langs]) => ({ label: g, icon: 'code-block', children: langs.map(([id, name, ex]) => ({ label: name, icon: 'code-block', cmd: 'insert.code', args: { lang: id, example: ex || id } })) })),
+    ],
+    math: () => MD.equations.map((q) => {
+      if (q.inline) return { label: q.name, icon: q.icon, cmd: 'insert.mathInline', shortcut: 'Mod+Shift+M' };
+      return { label: q.name, icon: q.icon, cmd: 'insert.math', args: { tex: q.tex } };
+    }),
     case: () => [['upper', 'UPPERCASE'], ['lower', 'lowercase'], ['title', 'Capitalize Each Word'], ['sentence', 'Sentence case.'], ['toggle', 'tOGGLE cASE']].map(([mode, label]) => ({ label, icon: 'text-case', cmd: 'format.case', args: { mode } })),
     badges: () => [['green', 'Green'], ['amber', 'Amber'], ['red', 'Red']].map(([color, label]) => ({ label, cmd: 'format.badge', args: { color }, preview: h('span.md-badge-dot', { style: { background: MD.badges[color]['background-color'], borderColor: MD.badges[color].color } }) }))
       .concat([{ sep: true }, { label: 'Remove badge', icon: 'x', cmd: 'format.badge', args: { color: 'none' } }]),
@@ -46,11 +64,11 @@
     watermark: () => [['DRAFT', 'Draft'], ['CONFIDENTIAL', 'Confidential'], ['DO NOT COPY', 'Do not copy'], ['SAMPLE', 'Sample'], ['URGENT', 'Urgent']].map(([text, label]) => ({ label, icon: 'watermark', cmd: 'design.watermark', args: { text }, checked: E.frontMatter().watermark === text }))
       .concat([{ sep: true }, { label: 'Custom watermark…', icon: 'watermark', cmd: 'design.watermark' }, { label: 'Remove watermark', icon: 'x', cmd: 'design.watermark', args: { text: '' } }]),
     present: () => [{ label: 'From beginning', icon: 'present', cmd: 'slides.present', shortcut: 'F5' }, { label: 'From current slide', icon: 'present-current', cmd: 'slides.presentCurrent', shortcut: 'Shift+F5' }],
-    date: () => { const d = new Date(); return [d.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' }), d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), d.toISOString().slice(0, 10), d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })].map((f) => ({ label: f, run: () => E.insert(f) })); },
+    date: (anchor) => { MD.run('insert.date', { anchor }); return null; }, // the formats follow Settings › Region
     media: () => [{ label: 'Video or audio file…', icon: 'video', cmd: 'insert.video' }, { label: 'Online video (YouTube, Vimeo)…', icon: 'web', cmd: 'insert.online' }],
     highlight: (anchor) => { colorPicker(anchor, 'highlight'); return null; },
     fontColor: (anchor) => { colorPicker(anchor, 'fontColor'); return null; },
-    chem: () => [{ label: '3D molecule (Mol*)', icon: 'molecule', cmd: 'insert.molecule' }, { label: 'Chemical structure (SMILES)', icon: 'molecule', cmd: 'insert.smiles' }, { label: 'Chemical equation', icon: 'math', cmd: 'insert.math', args: { tex: '\\ce{CH4 + 2O2 -> CO2 + 2H2O}' } }],
+    chem: () => [{ label: '3D molecule (Mol*)', icon: 'ch-3d', cmd: 'insert.molecule' }, { label: 'Chemical structure (SMILES)', icon: 'ch-benzene', cmd: 'insert.smiles' }, { label: 'Chemical equation', icon: 'ch-reaction', cmd: 'insert.math', args: { tex: '\\ce{CH4 + 2O2 -> CO2 + 2H2O}' } }, { label: 'Protein (Mol*, PDB id)', icon: 'ch-protein', cmd: 'insert.molecule', args: { pdb: '1CRN' } }],
   };
 
   // ---- OnlyOffice-like libraries. A list's look is a few CSS properties on the <div> around it
@@ -247,11 +265,58 @@
     try { st = E.styleAt(); } catch (e) { /* no document */ }
     const fm = (MD.doc && MD.doc.open) ? E.frontMatter() : {};
     const clean = (v) => String(v || '').replace(/\s*\(.*$/, '').trim();
+    // without a style of its own the text has the look of the document: the font and size the preview really uses
+    // there (a heading, code or body text), named and in points, never "Theme font"
+    const base = docLook();
+    const pt = (px) => String(Math.round(parseFloat(px) * 0.75 * 10) / 10).replace(/\.0$/, '');
+    const own = st.get('font-size');
     return {
-      family: MD.plainFontName(st.get('font-family')) || clean(fm.mainfont),
-      size: (st.get('font-size') || fm.fontsize || '').replace(/\s*pt$/, ''),
+      family: MD.plainFontName(st.get('font-family')) || base.family,
+      size: own ? own.replace(/\s*pt$/, '').replace(/px$/, (m) => m) : base.size,
       docMain: clean(fm.mainfont), docMono: clean(fm.monofont), docSize: String(fm.fontsize || '').replace(/\s*pt$/, ''),
+      _pt: pt,
     };
+  }
+  /** The font and size (points) of the kind of text at the cursor, read from the rendered document. */
+  function docLook() {
+    const root = document.getElementById('ml-content');
+    if (!root) return { family: '', size: '' };
+    let el = root;
+    try {
+      const lvl = E.currentHeading();
+      if (lvl) el = root.querySelector('h' + lvl) || root;
+      else if (E.activeFormats().has('code')) el = root.querySelector('code') || root;
+    } catch (e) { /* keep the body */ }
+    let cs = getComputedStyle(el);
+    if (!parseFloat(cs.fontSize)) cs = getComputedStyle(root);
+    let size = Math.round(parseFloat(cs.fontSize) * 0.75 * 10) / 10;
+    // a heading is larger than the body text by its own factor
+    return { family: realFontName(cs.fontFamily), size: String(size).replace(/\.0$/, '') };
+  }
+  // The name of the font the text really has: the first of the style's fonts that is installed (or loaded)
+  const fontNameCache = new Map();
+  let measureCtx = null;
+  function fontInstalled(name) {
+    if (fontNameCache.has(name)) return fontNameCache.get(name);
+    if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
+    const w = (f) => { measureCtx.font = '72px ' + f; return measureCtx.measureText('mmmmmmmmmmlliWW').width; };
+    const q = '"' + name.replace(/"/g, '') + '"';
+    let declared = false; // a font the app brings itself (@font-face)
+    try { document.fonts.forEach((f) => { if (f.family.replace(/["']/g, '') === name) declared = true; }); } catch (e) { /* none */ }
+    const ok = declared || w(q + ', monospace') !== w('monospace') || w(q + ', serif') !== w('serif');
+    fontNameCache.set(name, ok);
+    return ok;
+  }
+  function realFontName(stack) {
+    const names = String(stack || '').split(',').map((s) => s.trim().replace(/^["']|["']$/g, '')).filter(Boolean);
+    const mac = /Mac/i.test(navigator.platform || navigator.userAgent);
+    for (const n of names) {
+      if (/^(-apple-system|BlinkMacSystemFont|system-ui|ui-sans-serif)$/i.test(n)) { if (mac) return 'SF Pro'; continue; }
+      if (/^(ui-monospace|SFMono-Regular|SF Mono)$/i.test(n)) { if (mac) return 'SF Mono'; continue; }
+      if (/^(sans-serif|serif|monospace|cursive|fantasy)$/i.test(n)) return n[0].toUpperCase() + n.slice(1);
+      if (fontInstalled(n)) return n;
+    }
+    return names[0] || '';
   }
   // fontFamily / fontSize: the selection (Home); docMain / docMono / docSize: the front matter (Design)
   const BOX = {
@@ -380,14 +445,18 @@
       { label: 'Editing', items: [L('edit.findReplace')] },
     ] },
     { id: 'insert', label: 'Insert', groups: [
-      { label: 'Pages', items: [{ col: [s('insert.cover'), s('insert.pagebreak'), s('insert.toc')] }] },
+      { label: 'Pages', items: [L('insert.pagebreak')] },
       { label: 'Tables', items: [L('insert.table', { menu: 'table', dropOnly: true })] },
-      { label: 'Illustrations', items: [L('insert.picture'), L('insert.diagram', { menu: 'diagram' }), L('insert.chart', { menu: 'chart' }), { col: [s('insert.video', { label: 'Media', menu: 'media', dropOnly: true }), s('insert.molecule', { label: 'Chemistry', menu: 'chem', dropOnly: true }), s('insert.import', { label: 'Include file' })] }] },
+      { label: 'Illustrations', items: [L('insert.picture', { label: 'Image', menu: 'image', dropOnly: true }), L('insert.diagram', { menu: 'diagram' }), L('insert.chart', { menu: 'chart' }), L('insert.smartart', { menu: 'smartart' }), { col: [s('insert.video', { label: 'Media', menu: 'media', dropOnly: true }), s('insert.molecule', { label: 'Chemistry', menu: 'chem', dropOnly: true }), s('insert.import', { label: 'Include file', menu: 'include' })] }] },
       { label: 'Links', items: [L('insert.link'), { col: [s('insert.footnote'), s('insert.details', { label: 'Collapsible' })] }] },
       { label: 'Blocks', items: [L('insert.callout', { menu: 'callout' }), L('insert.code', { menu: 'code' }), L('insert.math', { menu: 'math' })] },
-      { label: 'Text', items: [{ col: [s('insert.date', { menu: 'date', dropOnly: true }), s('insert.emoji'), s('insert.symbol')] }, L('insert.properties', { label: 'Properties' })] },
+      { label: 'Text', items: [{ col: [s('insert.date', { menu: 'date', dropOnly: true }), s('insert.emoji'), s('insert.symbol')] }] },
+    ] },
+    { id: 'references', label: 'References', groups: [
+      { label: 'Table of contents', items: [L('insert.toc')] },
     ] },
     { id: 'design', label: 'Design', groups: [
+      { label: 'Pages', items: [L('insert.cover')] },
       { label: 'Document themes', items: [{ gallery: 'themes' }] },
       { label: 'Document fonts', items: [{ widget: 'docFonts' }] },
       { label: 'Page setup', items: [{ col: [s('design.paper', { menu: 'paper', dropOnly: true, label: 'Size' }), s('design.orientation', { menu: 'orientation', dropOnly: true }), s('design.margins', { menu: 'margins', dropOnly: true })] }] },

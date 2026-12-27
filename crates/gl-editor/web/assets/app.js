@@ -95,7 +95,7 @@
   MD.confirmDiscard = async () => {
     if (!doc.open || !doc.dirty) return true;
     const v = await MD.dialog({
-      title: 'MdCraft',
+      title: 'Glyphra',
       body: h('div', h('p.md-dlg-text', h('b', 'Do you want to save the changes to “' + doc.name + '”?')), h('p.md-hint', 'Your changes will be lost if you don’t save them.')),
       buttons: [{ label: 'Don’t Save', value: 'discard', left: true }, { label: 'Cancel', value: null }, { label: 'Save', value: 'save', primary: true }],
     });
@@ -224,7 +224,7 @@
 
   // ================================================================== changes made by other applications
   // The open file is checked every 1.5 s, when the window gets focus and just before saving.
-  // When another application changed it, MdCraft asks what to do with the two versions.
+  // When another application changed it, Glyphra asks what to do with the two versions.
   let diskBusy = false, saving = 0;
   /** Resolves 'same' (nothing to do), 'busy', or the choice made: 'reload', 'merge', 'window', 'keep'. */
   async function checkDisk(beforeSave) {
@@ -256,7 +256,7 @@
       }
       const dirty = doc.dirty;
       const choice = await MD.dialog({
-        title: 'MdCraft',
+        title: 'Glyphra',
         width: 600,
         body: h('div',
           h('p.md-dlg-text', h('b', '“' + doc.name + '” was changed by another application.')),
@@ -520,8 +520,8 @@
   // ================================================================== title and status bar
   MD.updateTitle = () => updateTitle();
   function updateTitle() {
-    const name = doc.open ? doc.name : 'MdCraft';
-    const t = doc.open ? (doc.dirty ? '• ' : '') + name + ' — MdCraft' : 'MdCraft';
+    const name = doc.open ? doc.name : 'Glyphra';
+    const t = doc.open ? (doc.dirty ? '• ' : '') + name + ' — Glyphra' : 'Glyphra';
     document.title = t;
     const dn = $('md-docname');
     dn.textContent = doc.open ? name.replace(/\.md$/, '') + (doc.saved ? (doc.dirty ? ' • Edited' : ' • Saved') : ' • Not saved') : '';
@@ -813,10 +813,11 @@
     });
   };
   /** The path to write in the document for a file (relative when possible). */
-  MD.relativeAsset = async (p, copy) => {
+  MD.docPath = () => doc.path || '';
+  MD.relativeAsset = async (p, copy, kind) => {
     try {
-      const v = await MD.api('/api/picture', { doc: doc.path, src: p, copy: !!copy });
-      if (v.copied) MD.toast('Copied the picture into the document’s images folder');
+      const v = await MD.api('/api/picture', { doc: doc.path, src: p, copy: !!copy, kind: kind || 'picture' });
+      if (v.copied) MD.toast(kind === 'file' ? 'Copied the file into the document’s files folder' : 'Copied the picture into the document’s images folder');
       return v.path;
     } catch (e) { return p; }
   };

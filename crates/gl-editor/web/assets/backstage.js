@@ -874,7 +874,7 @@
       const sec = (title, ...kids) => h('section.md-opt-sec', h('h2', title), ...kids);
       const cb = (label, key, hint, render) => { const c = MD.checkbox(label, render ? rd[key] ?? defaultsR[key] : MD.pref(key), hint); c.input.addEventListener('change', () => (render ? MD.setRenderPref(key, c.input.checked) : MD.setPref(key, c.input.checked))); return c; };
       const sel = (label, key, options, hint, render) => { const s = MD.select(options, render ? rd[key] ?? defaultsR[key] : MD.pref(key)); s.addEventListener('change', () => (render ? MD.setRenderPref(key, s.value) : MD.setPref(key, s.value))); return MD.field(label, s, hint); };
-      const txt = (label, key, placeholder, hint, render) => { const i = h('input.md-input', { value: (render ? rd[key] : ui[key]) || '', placeholder: placeholder || '', spellcheck: false }); i.addEventListener('change', () => (render ? MD.setRenderPref(key, i.value.trim() || null) : MD.setPref(key, i.value.trim() || null))); return MD.field(label, i, hint); };
+      const txt = (label, key, placeholder, hint, render) => { const i = h('input.md-input', { value: (render ? rd[key] : ui[key]) || '', placeholder: placeholder || '', spellcheck: false, 'data-pref': key }); i.addEventListener('change', () => (render ? MD.setRenderPref(key, i.value.trim() || null) : MD.setPref(key, i.value.trim() || null))); return MD.field(label, i, hint); };
       const defaultsR = { breaks: false, typographer: false, emoji: true, enableScriptExecution: false, scrollSync: true };
       const sections = {
         fonts: () => docFontsSection(sec),
@@ -885,18 +885,27 @@
           cb('Save automatically while I type (saved documents)', 'autosave', 'Unsaved documents are always kept for recovery.')),
         preview: () => sec('Preview',
           cb('Scroll the preview with the cursor', 'sync'),
-          sel('Math', 'math', [['katex', 'KaTeX (fast)'], ['mathjax', 'MathJax (more complete LaTeX)']], null, true),
+          sel('Equation', 'math', [['katex', 'KaTeX (fast)'], ['mathjax', 'MathJax (more complete LaTeX)']], null, true),
           sel('Diagram theme', 'mermaidTheme', [['auto', 'Follow the appearance'], ['default', 'Default'], ['neutral', 'Neutral'], ['forest', 'Forest'], ['dark', 'Dark'], ['base', 'Base']], null, true),
-          sel('Front matter', 'frontMatter', [['none', 'Hidden'], ['table', 'As a table'], ['code', 'As YAML']], 'How the --- block at the top shows in the preview.', true),
+          sel('Front matter', 'frontMatter', [['none', 'Hidden'], ['table', 'As a table'], ['code', 'As YAML']], 'The front matter is the block between two --- lines at the very top of a document, with its title, author, fonts and other properties. Choose how it shows in the preview.', true),
           cb('A single line break starts a new line', 'breaks', 'Off: a blank line starts a new paragraph (standard Markdown).', true),
-          cb('Smart quotes and dashes', 'typographer', null, true),
+          cb('Smart quotes and dashes', 'typographer', 'Straight quotes become curly quotes (“like this”), -- becomes an en dash (–), --- an em dash (—) and ... an ellipsis (…).', true),
           cb('Emoji shortcodes (:smile:)', 'emoji', null, true)),
-        code: () => sec('Code, diagrams and media',
-          cb('Run code chunks (```python {cmd=true})', 'enableScriptExecution', 'Runs code from documents on this computer. Only turn on for documents you trust.', true),
+        code: () => {
+          const tools = {};
+          MD.api('/api/tools').then((t) => {
+            Object.assign(tools, t);
+            const set = (key, v) => { const i = document.querySelector('.md-options [data-pref="' + key + '"]'); if (i && v && !i.value) i.placeholder = v + '  (detected)'; };
+            set('python', t.python); set('java', t.java); set('plantumlJar', t.plantumlJar);
+          }).catch(() => {});
+          return sec('Code, diagrams and media',
+          cb('Run code chunks', 'enableScriptExecution', 'Runs the code blocks of every language (Python, JavaScript, Java, C, Rust, SQL, …) on this computer and shows the outcome on the Result button. The program of that language must be installed. Only turn on for documents you trust.', true),
           txt('Python', 'python', 'python3 (or the folder\'s .venv)', null, true),
           sel('PlantUML', 'plantumlRender', [['local', 'On this computer (Java + plantuml.jar)'], ['online', 'Online (plantuml.com)'], ['auto', 'Local when available, else online']], 'Mermaid, Graphviz, charts and math never leave this computer.', true),
+          txt('Java', 'java', 'detected automatically', 'Path to java, or to the JDK folder. Leave empty to detect Homebrew, Temurin and other installs.', true),
           txt('plantuml.jar', 'plantumlJar', 'detected automatically', null, true),
-          txt('Kroki server', 'krokiServer', 'https://kroki.io', 'Only used by ```kroki-… blocks.', true)),
+          txt('Kroki server', 'krokiServer', 'https://kroki.io', 'Only used by ```kroki-… blocks.', true));
+        },
       };
       return h('div.md-bs-content.md-options', (sections[which] || sections.editor)());
     },
@@ -904,14 +913,14 @@
     async about() {
       const ext = (url, label) => h('a', { href: url, onclick: (e) => { e.preventDefault(); MD.openExternal(url); } }, label || url);
       return h('div.md-bs-content.md-about',
-        h('div.md-about-head', h('span.md-about-logo', MD.icon('logo', 72)), h('div', h('h1', 'MdCraft'), h('p', 'Version ' + MD.app.version + ' · ' + MD.app.platform), h('p.md-hint', 'Write in Markdown, get Word-style documents and PowerPoint-style slides.'))),
+        h('div.md-about-head', h('span.md-about-logo', MD.icon('logo', 72)), h('div', h('h1', 'Glyphra'), h('p', 'Version ' + MD.app.version + ' · ' + MD.app.platform), h('p.md-hint', 'Write in Markdown, get Word-style documents and PowerPoint-style slides.'))),
         h('h2', 'Built from'),
         h('ul',
           h('li', h('b', 'WordCraft'), ' — the application template: workspace layout, the ribbon and File view, design tokens, conventions (MIT OR Apache-2.0, © ArtCraft Team and the WordCraft contributors). ', ext('https://github.com/storytold/wordcraft')),
           h('li', h('b', 'MarkDown Live'), ' — the Markdown renderer and live preview: diagrams, math, charts, CSV, code chunks, media, slides (MIT, © Kris Dugardyn).')),
         h('h2', 'Open-source components'),
         h('p.md-hint', 'comrak, tao, wry, CodeMirror, Mermaid, KaTeX, MathJax, highlight.js, Chart.js, Vega, Plotly, Viz.js (Graphviz), WaveDrom, flowchart.js, SmilesDrawer, Mol*, morphdom. Fonts: Inter, Source Sans 3, Source Serif 4, JetBrains Mono (SIL Open Font License). See THIRD_PARTY_NOTICES.md.'),
-        h('p.md-hint', 'MdCraft is independent and not affiliated with Microsoft. Word and PowerPoint are trademarks of Microsoft Corporation, named only to describe the kind of documents the templates resemble.'),
+        h('p.md-hint', 'Glyphra is independent and not affiliated with Microsoft. Word and PowerPoint are trademarks of Microsoft Corporation, named only to describe the kind of documents the templates resemble.'),
         h('div.md-bs-toolbar', h('button.md-btn', { onclick: () => MD.run('help.shortcuts') }, MD.icon('keyboard', 18), 'Keyboard shortcuts'), h('button.md-btn', { onclick: () => MD.run('help.markdown') }, MD.icon('help', 18), 'Markdown tour')));
     },
   };

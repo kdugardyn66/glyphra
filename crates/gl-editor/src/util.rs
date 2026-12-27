@@ -136,6 +136,22 @@ pub fn shared_documents_dir() -> Option<PathBuf> {
 
 static DOCUMENTS_DIR: std::sync::RwLock<Option<PathBuf>> = std::sync::RwLock::new(None);
 
+type DateFormatter = Box<dyn Fn() -> Vec<String> + Send + Sync>;
+static DATE_FORMATTER: std::sync::RwLock<Option<DateFormatter>> = std::sync::RwLock::new(None);
+
+/// The host's way to write the current date and time (Insert › Date & time), by the region chosen in its
+/// settings: the list of texts to choose from, the first being the usual one.
+pub fn set_date_formatter(f: impl Fn() -> Vec<String> + Send + Sync + 'static) {
+    if let Ok(mut d) = DATE_FORMATTER.write() {
+        *d = Some(Box::new(f));
+    }
+}
+
+/// The date and time texts of the host, or none when it has no region settings.
+pub fn date_formats() -> Vec<String> {
+    DATE_FORMATTER.read().ok().and_then(|g| g.as_ref().map(|f| f())).unwrap_or_default()
+}
+
 /// The folder for new documents and their hidden recovery copies, when the program that hosts the
 /// editor has its own (Glyphra: the `Glyphra` folder inside Documents).
 pub fn set_documents_dir(dir: PathBuf) {
@@ -247,6 +263,51 @@ pub fn byte_to_utf16(line: &str, byte: usize) -> usize {
 }
 
 /// Looks a program up on PATH.
+/// Like [`which`], but asks the user's login shell, which has the PATH of a terminal (Homebrew, pyenv, …) that a
+/// program started from the Dock or Finder lacks. Unix only.
+/// The PATH of the user's login shell (what a terminal has), found once. Unix only.
+pub fn login_path() -> Option<std::ffi::OsString> {
+    static PATH: std::sync::OnceLock<Option<std::ffi::OsString>> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        if cfg!(windows) {
+            return None;
+        }
+        let shell = std::env::var("SHELL").ok().filter(|s| Path::new(s).is_file()).unwrap_or_else(|| "/bin/zsh".into());
+        let out = std::process::Command::new(shell)
+            .arg("-l")
+            .arg("-c")
+            .arg("printf %s \"$PATH\"")
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .ok()?;
+        let p = String::from_utf8_lossy(&out.stdout).lines().last()?.trim().to_string();
+        (!p.is_empty()).then(|| p.into())
+    })
+    .clone()
+}
+
+pub fn login_which(name: &str) -> Option<PathBuf> {
+    if let Some(p) = which(name) {
+        return Some(p);
+    }
+    if cfg!(windows) || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == '.') {
+        return None;
+    }
+    let shell = std::env::var("SHELL").ok().filter(|s| Path::new(s).is_file()).unwrap_or_else(|| "/bin/zsh".into());
+    let out = std::process::Command::new(shell)
+        .arg("-l")
+        .arg("-c")
+        .arg(format!("command -v {name}"))
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output()
+        .ok()?;
+    let line = String::from_utf8_lossy(&out.stdout).lines().last()?.trim().to_string();
+    let p = PathBuf::from(line);
+    (p.is_absolute() && p.is_file()).then_some(p)
+}
+
 pub fn which(name: &str) -> Option<PathBuf> {
     let p = Path::new(name);
     if p.is_absolute() || name.contains('/') {

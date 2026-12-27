@@ -244,6 +244,11 @@ pub fn handle(app: &Arc<App>, req: Request, path: &str, qs: &[(String, String)])
                 Err(e) => req.respond(err(500, e)),
             }
         }
+        ("GET", "/api/tools") => {
+            let t = crate::diagrams::detected_tools(&app.settings());
+            let s = |p: &Option<std::path::PathBuf>| p.as_ref().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+            req.respond(json_resp(200, &json!({"java": s(&t[0]), "plantumlJar": s(&t[1]), "plantuml": s(&t[2]), "python": s(&t[3])})))
+        }
         ("GET", "/api/fonts") => req.respond(json_resp(200, &json!({"fonts": crate::fonts::families()}))),
         ("GET", "/api/file/stat") => {
             let Some(p) = q(qs, "path") else { return Ok(req.respond(err(400, "path required"))) };
@@ -369,6 +374,7 @@ pub fn handle(app: &Arc<App>, req: Request, path: &str, qs: &[(String, String)])
                 Err(e) => req.respond(err(400, e)),
             }
         }
+        ("GET", "/api/datetime") => req.respond(json_resp(200, &json!({ "formats": crate::util::date_formats() }))),
         ("GET", "/api/emoji-preview") => {
             // :shortcode: → glyph, through the renderer's own shortcode table
             let names = q(qs, "names").unwrap_or("");
@@ -390,7 +396,16 @@ pub fn handle(app: &Arc<App>, req: Request, path: &str, qs: &[(String, String)])
                 return Ok(req.respond(err(400, "doc and src required")));
             };
             let copy = body.get("copy").and_then(|v| v.as_bool()).unwrap_or(true);
-            req.respond(match picture_path(app, &expand(doc), &expand(src), copy) {
+            let file = body.get("kind").and_then(|v| v.as_str()) == Some("file");
+            req.respond(match asset_path(app, &expand(doc), &expand(src), copy, file) {
+                Ok(v) => json_resp(200, &v),
+                Err(e) => err(400, e),
+            })
+        }
+        ("POST", "/api/clipboard-image") => {
+            let body = read_json(&req);
+            let doc = body.get("doc").and_then(|v| v.as_str()).unwrap_or("");
+            req.respond(match clipboard_image(app, &expand(doc)) {
                 Ok(v) => json_resp(200, &v),
                 Err(e) => err(400, e),
             })
@@ -600,6 +615,12 @@ pub fn relative_path(base: &Path, target: &Path) -> Option<String> {
 /// the document is saved (pictures from elsewhere are copied into `images/` next to it,
 /// the way Word keeps pictures with the document), else the absolute path.
 fn picture_path(app: &Arc<App>, doc: &Path, src: &Path, copy: bool) -> Result<Value, String> {
+    asset_path(app, doc, src, copy, false)
+}
+
+/// Like [`picture_path`]; `file` is a file that is linked (Include file): it goes in `other/` of a package,
+/// else in `files/` next to the document.
+fn asset_path(app: &Arc<App>, doc: &Path, src: &Path, copy: bool, file: bool) -> Result<Value, String> {
     let src = norm_path(src);
     if !src.is_file() {
         return Err(format!("{} is not a file", src.display()));
@@ -621,7 +642,13 @@ fn picture_path(app: &Arc<App>, doc: &Path, src: &Path, copy: bool) -> Result<Va
         return Ok(json!({"path": src.to_string_lossy().replace('\\', "/"), "copied": false}));
     }
     // a package keeps its pictures in `picture/`, a plain Markdown file in `images/`
-    let images = doc_dir.join(if crate::package::is_package_ext(doc) { "picture" } else { "images" });
+    let package = crate::package::is_package_ext(doc);
+    let images = doc_dir.join(match (file, package) {
+        (true, true) => "other",
+        (true, false) => "files",
+        (false, true) => "picture",
+        (false, false) => "images",
+    });
     std::fs::create_dir_all(&images).map_err(|e| format!("cannot create {}: {e}", images.display()))?;
     let name = src.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_else(|| "picture".into());
     let mut target = images.join(&name);
@@ -641,9 +668,51 @@ fn picture_path(app: &Arc<App>, doc: &Path, src: &Path, copy: bool) -> Result<Va
     Ok(json!({"path": rel, "copied": true}))
 }
 
+/// "2026-12-25 14.21.07" for a Unix time (UTC), the way the pictures from the clipboard are named.
+fn stamp(secs: u64) -> String {
+    let (days, rem) = (secs / 86_400, secs % 86_400);
+    // civil date from days since 1970-01-01 (Howard Hinnant's algorithm)
+    let z = days as i64 + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!("{y:04}-{m:02}-{d:02} {:02}.{:02}.{:02}", rem / 3_600, rem % 3_600 / 60, rem % 60)
+}
+
+/// The image on the clipboard as a .png file in the pictures folder of the document (like a picture
+/// from a file); a document that is not saved yet keeps it in a temporary folder until it is saved.
+fn clipboard_image(app: &Arc<App>, doc: &Path) -> Result<Value, String> {
+    let mut cb = arboard::Clipboard::new().map_err(|e| format!("cannot reach the clipboard: {e}"))?;
+    let img = cb.get_image().map_err(|_| "There is no image on the clipboard.".to_string())?;
+    let mut bytes = Vec::new();
+    {
+        let mut enc = png::Encoder::new(&mut bytes, img.width as u32, img.height as u32);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        let mut w = enc.write_header().map_err(|e| e.to_string())?;
+        w.write_image_data(&img.bytes).map_err(|e| e.to_string())?;
+    }
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("glyphra-clipboard-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let file = dir.join(format!("Image {}.png", stamp(secs)));
+    std::fs::write(&file, &bytes).map_err(|e| e.to_string())?;
+    picture_path(app, doc, &file, true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn stamps() {
+        assert_eq!(stamp(0), "1970-01-01 00.00.00");
+        assert_eq!(stamp(1_782_397_267), "2026-06-25 14.21.07");
+    }
     #[test]
     fn relative() {
         assert_eq!(relative_path(Path::new("/a/b"), Path::new("/a/b/img/x.png")).as_deref(), Some("img/x.png"));

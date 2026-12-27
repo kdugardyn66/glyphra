@@ -758,6 +758,11 @@ fn RegionPage() -> Element {
     };
     let short_times = with_current(&SHORT_TIMES, &f.short_time);
     let long_times = with_current(&LONG_TIMES, &f.long_time);
+    // suggestions: the chosen date formats with the chosen times
+    let short_datetimes: Vec<String> =
+        [(&f.short_date, &f.short_time), (&f.short_date, &f.long_time)].iter().map(|(d, t)| format!("{d} {t}")).collect();
+    let long_datetimes: Vec<String> =
+        [(&f.long_date, &f.short_time), (&f.long_date, &f.long_time)].iter().map(|(d, t)| format!("{d} {t}")).collect();
     rsx! {
         div { class: "pane-scroll",
             div { class: "pane-inner",
@@ -896,6 +901,48 @@ fn RegionPage() -> Element {
                         }
                     }
                     span { class: "note span2", {eg(&f.long_time)} }
+                }
+                div { class: "field",
+                    label { {t("Short date and time format")} }
+                    input {
+                        r#type: "text",
+                        list: "dl-short-datetime",
+                        disabled: off,
+                        value: "{f.short_datetime}",
+                        onchange: move |e| {
+                            let v = e.value().trim().to_string();
+                            if !v.is_empty() {
+                                model.write().edit_region(|r| r.short_datetime = v);
+                            }
+                        },
+                    }
+                    span { class: "note span2", {eg(&f.short_datetime)} }
+                }
+                div { class: "field",
+                    label { {t("Long date and time format")} }
+                    input {
+                        r#type: "text",
+                        list: "dl-long-datetime",
+                        disabled: off,
+                        value: "{f.long_datetime}",
+                        onchange: move |e| {
+                            let v = e.value().trim().to_string();
+                            if !v.is_empty() {
+                                model.write().edit_region(|r| r.long_datetime = v);
+                            }
+                        },
+                    }
+                    span { class: "note span2", {eg(&f.long_datetime)} }
+                }
+                datalist { id: "dl-short-datetime",
+                    for p in short_datetimes {
+                        option { key: "{p}", value: "{p}" }
+                    }
+                }
+                datalist { id: "dl-long-datetime",
+                    for p in long_datetimes {
+                        option { key: "{p}", value: "{p}" }
+                    }
                 }
                 h3 { class: "subhead", {t("Numbering")} }
                 div { class: "field",

@@ -141,6 +141,9 @@
   }
 
   // ------------------------------------------------------------------ WaveDrom
+  // WaveDrom draws logic schematics (assign) with classes whose style sheet it puts in the SVG; WebKit drops that
+  // <style>, so the gates came out as black boxes. The same sheet is added here when it is missing.
+  const LOGIC_CSS = '.pinname {font-size:12px; font-style:normal; font-variant:normal; font-weight:500; font-stretch:normal; text-align:center; text-anchor:end; font-family:monospace} .wirename {font-size:12px; font-style:normal; font-variant:normal; font-weight:500; font-stretch:normal; text-align:center; text-anchor:start; font-family:monospace} .wirename:hover {fill:blue} .gate {color:#000; fill:#aaa; fill-opacity: 1;stroke:#000; stroke-width:1; stroke-opacity:1} .dff {color:#000; fill:#777; fill-opacity: 1; stroke:#000; stroke-width:1; stroke-opacity:1} .dff:hover {fill:#ff7 !important; } .gate:hover {fill:red !important; } .port {color:#000; fill:#cce; fill-opacity:1; stroke:#000; stroke-width:1; stroke-opacity:1} .port:hover {fill:#aaf !important; } .bind {color:#000; fill:#ecc; fill-opacity:1; stroke:#000; stroke-width:1; stroke-opacity:1} .bind:hover {fill:#faa !important; } .siglabel {fill:#eee; fill-opacity:1; stroke:#ccc; stroke-width:1} .slicelabel {font-size:12px; font-family:monospace; text-anchor:middle; font-weight:500; paint-order:stroke; stroke:#fff; stroke-width:3; fill:#000} .bodylabel {font-size:12px; font-family:monospace; text-anchor:middle; font-weight:500; fill:#000} .wire {fill:none; stroke:#000; stroke-width:1; stroke-opacity:1} .wire.vector {stroke-width:3} .wire.zeroer {stroke-width:0.5; stroke-dasharray:2,2} .grid {fill:#fff; fill-opacity:1; stroke:none}';
   ML.register({
     name: 'wavedrom', selector: '.ml-diagram[data-kind="wavedrom"]', key: (el) => el.dataset.h, n: 0,
     async load() {
@@ -155,6 +158,12 @@
         const box = document.createElement('div'); box.id = 'WaveDrom_Display_' + n;
         el.replaceChildren(box);
         ML.lib('WaveDrom').RenderWaveForm(n, obj, 'WaveDrom_Display_');
+        const svg = box.querySelector('svg');
+        if (svg && svg.querySelector('.gate, .siglabel, .port') && !svg.querySelector('style')) {
+          const st = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+          st.textContent = LOGIC_CSS;
+          svg.insertBefore(st, svg.firstChild);
+        }
       } catch (e) { fail(el, 'WaveDrom', e); }
     },
   });
@@ -323,6 +332,7 @@
   const showCode = new Set();
   function applyTabs() {
     for (const c of document.querySelectorAll('#ml-content .ml-tabbed')) c.classList.toggle('ml-show-code', showCode.has(c.dataset.ck));
+    if (ML.fillDataTables) ML.fillDataTables();
   }
   document.getElementById('ml-content').addEventListener('click', (e) => {
     const b = e.target.closest('.ml-chunk-tabs button[data-tab]');

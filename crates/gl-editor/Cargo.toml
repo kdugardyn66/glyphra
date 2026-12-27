@@ -18,6 +18,8 @@ ureq.workspace = true
 diffy.workspace = true
 gl-package.workspace = true
 zip = { version = "2", default-features = false, features = ["deflate"] }
+arboard = { version = "3", default-features = false, features = ["image-data"] }
+png = "0.17"
 
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true

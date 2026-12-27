@@ -860,3 +860,12 @@ body.md-options-only #md-modal-root { position: relative; z-index: 600; }
 #md-editor .cm-lm::before { content: attr(data-mk); font-size: var(--ed-size); color: var(--accent); font-weight: 600; }
 .md-libs-menu { max-height: 85vh; overflow-y: auto; }
 #md-editor .cm-hn::after { content: attr(data-hn); color: var(--accent); font-weight: 600; }
+
+
+/* the chart gallery */
+.md-chart-pop { padding: 10px 12px 12px; max-height: 80vh; overflow-y: auto; width: 408px; }
+.md-chart-group { font-size: 13px; color: var(--ui-text); margin: 8px 0 6px; }
+.md-chart-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.md-chart-cell { width: 52px; height: 46px; padding: 2px; border: 1px solid var(--ui-border-strong); border-radius: 5px; background: #fff; color: #333; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.md-chart-cell svg { width: 46px; height: 38px; }
+.md-chart-cell:hover, .md-chart-cell:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); outline: none; }

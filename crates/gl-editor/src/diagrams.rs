@@ -18,7 +18,19 @@ pub struct Output {
 pub fn run_process(mut cmd: Command, stdin: Option<&[u8]>, timeout: Duration) -> Result<Output, String> {
     cmd.stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() }).stdout(Stdio::piped()).stderr(Stdio::piped());
     let prog = format!("{:?}", cmd.get_program());
-    let mut child = cmd.spawn().map_err(|e| format!("cannot run {prog}: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| {
+        // "No such file or directory" can mean the program or the folder it starts in: say which exists
+        let program = Path::new(cmd.get_program());
+        let mut why = format!("cannot run {prog}: {e}");
+        if e.kind() == std::io::ErrorKind::NotFound {
+            why += &format!(" (program {}", if program.exists() { "exists" } else { "missing" });
+            if let Some(d) = cmd.get_current_dir() {
+                why += &format!(", folder {} {}", d.display(), if d.is_dir() { "exists" } else { "missing" });
+            }
+            why += ")";
+        }
+        why
+    })?;
     if let Some(data) = stdin {
         let mut si = child.stdin.take().unwrap();
         let data = data.to_vec();
@@ -61,25 +73,83 @@ pub fn run_process(mut cmd: Command, stdin: Option<&[u8]>, timeout: Duration) ->
 
 // ------------------------------------------------------------------ PlantUML
 
+/// The folder a child process starts in: the document's folder, or the temp folder when that does not exist
+/// (an unsaved document, a package that is not unpacked). A missing folder makes spawn fail with
+/// "No such file or directory" even though the program exists.
+fn work_dir(dir: &Path) -> PathBuf {
+    if dir.is_dir() {
+        dir.to_path_buf()
+    } else {
+        std::env::temp_dir()
+    }
+}
+
+/// Whether `p` is a Java that starts (a dangling symlink, or the macOS `/usr/bin/java` stub, is not).
+fn java_works(p: &Path) -> bool {
+    p.is_file()
+        && Command::new(p).arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false)
+}
+
+/// Finds Java. A path from the settings is used when it works; a stale one is skipped. A program started from the
+/// Dock or Finder does not get the shell's PATH, so the usual install places are searched too: Homebrew, the
+/// macOS JVM folders (Temurin, Oracle, Zulu, …), `/usr/libexec/java_home`, SDKMAN and the Windows install folders.
 pub fn find_java(s: &Settings) -> Option<PathBuf> {
+    let exe = if cfg!(windows) { "java.exe" } else { "java" };
+    let mut c: Vec<PathBuf> = Vec::new();
     if !s.java.is_empty() {
-        return Some(PathBuf::from(&s.java));
+        let p = PathBuf::from(&s.java);
+        // a JDK folder is accepted as well as the java program
+        c.push(if p.is_dir() { p.join("bin").join(exe) } else { p });
+    }
+    // Homebrew's openjdk link keeps its path when Java is updated (the folder behind it changes), so it comes first
+    // and is not resolved to the versioned folder.
+    for p in ["/opt/homebrew/opt/openjdk/bin/java", "/usr/local/opt/openjdk/bin/java", "/opt/homebrew/bin/java", "/usr/local/bin/java"] {
+        c.push(PathBuf::from(p));
     }
     if let Some(h) = std::env::var_os("JAVA_HOME") {
-        let p = PathBuf::from(h).join("bin").join("java");
-        if p.is_file() {
-            return Some(p);
+        c.push(PathBuf::from(h).join("bin").join(exe));
+    }
+    if let Ok(o) = Command::new("/usr/libexec/java_home").output() {
+        let home = String::from_utf8_lossy(&o.stdout).trim().to_string();
+        if o.status.success() && !home.is_empty() {
+            c.push(PathBuf::from(home).join("bin").join(exe));
         }
     }
-    for p in ["/opt/homebrew/opt/openjdk/bin/java", "/usr/local/opt/openjdk/bin/java"] {
-        if Path::new(p).is_file() {
-            return Some(PathBuf::from(p));
+    let mut homes: Vec<PathBuf> = Vec::new();
+    for root in [
+        "/Library/Java/JavaVirtualMachines",
+        "/opt/homebrew/Cellar/openjdk",
+        "/usr/lib/jvm",
+        "C:\\Program Files\\Eclipse Adoptium",
+        "C:\\Program Files\\Java",
+    ] {
+        if let Ok(rd) = std::fs::read_dir(root) {
+            for e in rd.flatten() {
+                let p = e.path();
+                homes.push(p.join("Contents/Home"));
+                homes.push(p.join("libexec/openjdk.jdk/Contents/Home"));
+                homes.push(p);
+            }
         }
     }
-    // macOS has a /usr/bin/java stub that only prints "install Java"; check it works.
-    let j = util::which("java")?;
-    let ok = Command::new(&j).arg("-version").stdout(Stdio::null()).stderr(Stdio::null()).status().map(|s| s.success()).unwrap_or(false);
-    ok.then_some(j)
+    homes.sort();
+    homes.reverse(); // newest version first
+    c.extend(homes.into_iter().map(|h| h.join("bin").join(exe)));
+    if let Some(h) = util::home_dir() {
+        c.push(h.join(".sdkman/candidates/java/current/bin").join(exe));
+    }
+    if let Some(j) = util::which(exe) {
+        c.push(j);
+    }
+    if let Some(found) = c.iter().find(|p| java_works(p)) {
+        return Some(found.clone());
+    }
+    util::login_which("java").filter(|p| java_works(p))
+}
+
+/// The programs the settings page shows as detected: (java, plantuml.jar, plantuml, python).
+pub fn detected_tools(s: &Settings) -> [Option<PathBuf>; 4] {
+    [find_java(s), find_jar(s), util::login_which("plantuml"), util::login_which("python3").or_else(|| util::login_which("python"))]
 }
 
 pub fn find_jar(s: &Settings) -> Option<PathBuf> {
@@ -136,10 +206,24 @@ pub fn plantuml_svg(s: &Settings, src: &str, dir: &Path) -> Result<String, Strin
         }
         _ => Command::new(util::which("plantuml").ok_or("plantuml not found")?),
     };
-    cmd.args(["-tsvg", "-pipe", "-charset", "UTF-8", "-nometadata"]).current_dir(dir);
+    // Ditaa can only make a bitmap: it is drawn as PNG and put in an SVG that shows it
+    let ditaa = src.trim_start().starts_with("@startditaa");
+    cmd.args([if ditaa { "-tpng" } else { "-tsvg" }, "-pipe", "-charset", "UTF-8", "-nometadata"]).current_dir(work_dir(dir));
     let out = run_process(cmd, Some(src.as_bytes()), Duration::from_secs(60))?;
     if out.timed_out {
         return Err("PlantUML timed out".into());
+    }
+    if ditaa {
+        let png = &out.stdout;
+        if png.len() < 24 || &png[1..4] != b"PNG" {
+            return Err(format!("PlantUML failed: {}", out.stderr.trim()));
+        }
+        let w = u32::from_be_bytes([png[16], png[17], png[18], png[19]]);
+        let h = u32::from_be_bytes([png[20], png[21], png[22], png[23]]);
+        return Ok(format!(
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" width=\"{w}\" height=\"{h}\" viewBox=\"0 0 {w} {h}\"><image width=\"{w}\" height=\"{h}\" href=\"data:image/png;base64,{}\"/></svg>",
+            util::base64(png)
+        ));
     }
     let svg = String::from_utf8_lossy(&out.stdout).to_string();
     let start = svg.find("<svg").ok_or_else(|| format!("PlantUML failed: {}", out.stderr.trim()))?;
@@ -199,6 +283,7 @@ pub fn interpreter(s: &Settings, lang: &str, cmd_attr: &str, roots: &[PathBuf], 
         let ext = match lang {
             "python" | "py" => "py",
             "javascript" | "js" | "node" => "js",
+            "typescript" | "ts" => "ts",
             "r" => "R",
             _ => "txt",
         };
@@ -218,6 +303,8 @@ pub fn interpreter(s: &Settings, lang: &str, cmd_attr: &str, roots: &[PathBuf], 
         }
         if util::which("python3").is_some() {
             "python3".into()
+        } else if let Some(p) = util::login_which("python3") {
+            p.to_string_lossy().into_owned()
         } else {
             "python".into()
         }
@@ -225,6 +312,19 @@ pub fn interpreter(s: &Settings, lang: &str, cmd_attr: &str, roots: &[PathBuf], 
     let (argv, ext): (Vec<String>, &'static str) = match lang {
         "python" | "py" | "python3" => (vec![python(), "-u".into()], "py"),
         "javascript" | "js" | "node" => (vec!["node".into()], "js"),
+        // TypeScript: whichever runner is installed (tsx, ts-node or Deno)
+        "typescript" | "ts" => {
+            let argv = if util::login_which("tsx").is_some() {
+                vec!["tsx".to_string()]
+            } else if util::login_which("ts-node").is_some() {
+                vec!["ts-node".to_string()]
+            } else if util::login_which("deno").is_some() {
+                vec!["deno".to_string(), "run".to_string(), "-A".to_string()]
+            } else {
+                vec!["npx".to_string(), "--yes".to_string(), "tsx".to_string()]
+            };
+            (argv, "ts")
+        }
         "bash" | "sh" | "zsh" | "shell" => (vec![if lang == "zsh" { "zsh".into() } else { "bash".into() }], "sh"),
         "ruby" | "rb" => (vec!["ruby".into()], "rb"),
         "perl" => (vec!["perl".into()], "pl"),
@@ -232,9 +332,34 @@ pub fn interpreter(s: &Settings, lang: &str, cmd_attr: &str, roots: &[PathBuf], 
         "lua" => (vec!["lua".into()], "lua"),
         "r" => (vec!["Rscript".into()], "R"),
         "julia" => (vec!["julia".into()], "jl"),
-        _ => return None,
+        "powershell" | "pwsh" | "ps1" => (vec!["pwsh".into(), "-NoProfile".into(), "-File".into()], "ps1"),
+        "go" | "golang" => (vec!["go".into(), "run".into()], "go"),
+        "swift" => (vec!["swift".into()], "swift"),
+        "dart" => (vec!["dart".into(), "run".into()], "dart"),
+        _ => return compiled(lang),
     };
     Some((argv, ext))
+}
+
+/// Languages that are compiled (or need a helper) first: a small `sh` script gets the source file as `$0`.
+/// Not on Windows, where there is no `sh`.
+fn compiled(lang: &str) -> Option<(Vec<String>, &'static str)> {
+    if cfg!(windows) {
+        return None;
+    }
+    let (script, ext): (&str, &'static str) = match lang {
+        "java" => ("java \"$0\"", "java"),
+        "csharp" | "cs" | "c#" => ("dotnet run \"$0\"", "cs"),
+        "c" => ("${CC:-cc} \"$0\" -o \"$0.out\" -lm && \"$0.out\"", "c"),
+        "cpp" | "c++" | "cc" | "cxx" => ("${CXX:-c++} -std=c++17 \"$0\" -o \"$0.out\" && \"$0.out\"", "cpp"),
+        "rust" | "rs" => ("rustc --edition 2021 \"$0\" -o \"$0.out\" && \"$0.out\"", "rs"),
+        "kotlin" | "kt" => ("kotlinc \"$0\" -include-runtime -d \"$0.jar\" 2>&1 | grep -v '^warning' ; java -jar \"$0.jar\"", "kt"),
+        "objectivec" | "objc" | "objective-c" => ("clang -fobjc-arc -framework Foundation \"$0\" -o \"$0.out\" && \"$0.out\"", "m"),
+        "fortran" | "f90" => ("gfortran \"$0\" -o \"$0.out\" && \"$0.out\"", "f90"),
+        "sql" | "sqlite" => ("sqlite3 -header -column :memory: < \"$0\"", "sql"),
+        _ => return None,
+    };
+    Some((vec!["sh".into(), "-c".into(), script.into()], ext))
 }
 
 /// Python preamble: captures matplotlib figures (SVG) and Plotly figures (JSON) on
@@ -298,8 +423,29 @@ pub fn run_chunk(argv: &[String], ext: &str, code: &str, dir: &Path, timeout: Du
     let file = tmp.join(format!("chunk.{ext}"));
     std::fs::write(&file, code).map_err(|e| e.to_string())?;
     let is_python = ext == "py" && argv.first().map(|p| p.contains("python")).unwrap_or(false);
-    let mut cmd = Command::new(&argv[0]);
-    cmd.args(&argv[1..]).current_dir(dir);
+    // a program started from the Dock or Finder lacks the shell's PATH (Homebrew, nvm, pyenv): find the
+    // interpreter through the login shell and let it find its helpers (node for npx, …) in the same folder
+    let program = util::login_which(&argv[0]).unwrap_or_else(|| PathBuf::from(&argv[0]));
+    let mut cmd = Command::new(&program);
+    // the PATH of a terminal (Homebrew, cargo, nvm, …), so compilers and helpers are found as well
+    {
+        let mut dirs: Vec<PathBuf> = Vec::new();
+        if let Some(bin) = program.parent().filter(|b| b.is_absolute()) {
+            dirs.push(bin.to_path_buf());
+        }
+        if let Some(p) = util::login_path() {
+            dirs.extend(std::env::split_paths(&p));
+        }
+        if let Some(p) = std::env::var_os("PATH") {
+            dirs.extend(std::env::split_paths(&p));
+        }
+        let mut seen = std::collections::HashSet::new();
+        dirs.retain(|d| seen.insert(d.clone()));
+        if let Ok(joined) = std::env::join_paths(dirs) {
+            cmd.env("PATH", joined);
+        }
+    }
+    cmd.args(&argv[1..]).current_dir(work_dir(dir));
     if is_python {
         let prelude = tmp.join("ml_prelude.py");
         std::fs::write(&prelude, PY_PRELUDE).map_err(|e| e.to_string())?;
@@ -369,5 +515,16 @@ mod tests {
         let r =
             run_chunk(&["python3".into()], "py", "raise ValueError('boom')", &std::env::temp_dir(), Duration::from_secs(10), &[]).unwrap();
         assert!(r.contains("ValueError: boom"));
+    }
+}
+
+#[cfg(test)]
+mod work_dir_tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_folder_falls_back_to_temp() {
+        assert_eq!(work_dir(Path::new("/no/such/folder/at/all")), std::env::temp_dir());
+        assert_eq!(work_dir(&std::env::temp_dir()), std::env::temp_dir());
     }
 }

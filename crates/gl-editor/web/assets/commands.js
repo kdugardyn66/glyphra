@@ -32,21 +32,48 @@
 
   // ================================================================== content libraries
   MD.diagrams = [
-    { id: 'flowchart', name: 'Flowchart', icon: 'diagram', lang: 'mermaid', code: 'flowchart LR\n    A[Start] --> B{Decision?}\n    B -- Yes --> C[Do the thing]\n    B -- No --> D[Skip it]\n    C --> E((Done))\n    D --> E' },
-    { id: 'sequence', name: 'Sequence', icon: 'diagram', lang: 'mermaid', code: 'sequenceDiagram\n    autonumber\n    participant U as User\n    participant A as App\n    participant S as Server\n    U->>A: Click "Save"\n    A->>S: POST /documents\n    S-->>A: 201 Created\n    A-->>U: Saved ✓' },
-    { id: 'class', name: 'Class', icon: 'diagram', lang: 'mermaid', code: 'classDiagram\n    class Document {\n      +String title\n      +String body\n      +save()\n    }\n    class Template {\n      +String id\n      +instantiate() Document\n    }\n    Template ..> Document : creates' },
-    { id: 'state', name: 'State', icon: 'diagram', lang: 'mermaid', code: 'stateDiagram-v2\n    [*] --> Draft\n    Draft --> Review : submit\n    Review --> Draft : changes requested\n    Review --> Published : approve\n    Published --> [*]' },
-    { id: 'er', name: 'Entity relationship', icon: 'diagram', lang: 'mermaid', code: 'erDiagram\n    CUSTOMER ||--o{ ORDER : places\n    ORDER ||--|{ LINE_ITEM : contains\n    PRODUCT ||--o{ LINE_ITEM : "ordered in"' },
-    { id: 'gantt', name: 'Gantt (timeline)', icon: 'chart', lang: 'mermaid', code: 'gantt\n    title Project plan\n    dateFormat YYYY-MM-DD\n    section Discovery\n    Interviews        :a1, 2026-11-02, 10d\n    Synthesis         :a2, after a1, 5d\n    section Build\n    Prototype         :b1, after a2, 15d\n    Pilot             :b2, after b1, 10d' },
-    { id: 'pie', name: 'Pie', icon: 'chart-pie', lang: 'mermaid', code: 'pie title Time spent\n    "Writing" : 45\n    "Editing" : 30\n    "Meetings" : 15\n    "Coffee" : 10' },
-    { id: 'mindmap', name: 'Mind map', icon: 'diagram', lang: 'mermaid', code: 'mindmap\n  root((Product))\n    Users\n      Writers\n      Teams\n    Features\n      Editor\n      Templates\n      Slides\n    Platforms\n      macOS\n      Windows\n      Linux' },
-    { id: 'timeline', name: 'Timeline', icon: 'chart-line', lang: 'mermaid', code: 'timeline\n    title Roadmap\n    Q1 : Research : Hiring\n    Q2 : Beta release\n    Q3 : General availability\n    Q4 : Enterprise features' },
-    { id: 'journey', name: 'User journey', icon: 'diagram', lang: 'mermaid', code: 'journey\n    title Writing a report\n    section Draft\n      Pick a template: 5: Writer\n      Write the content: 3: Writer\n    section Share\n      Export to PDF: 4: Writer\n      Present to the team: 5: Writer, Team' },
-    { id: 'quadrant', name: 'Quadrant', icon: 'diagram', lang: 'mermaid', code: 'quadrantChart\n    title Impact vs effort\n    x-axis Low effort --> High effort\n    y-axis Low impact --> High impact\n    quadrant-1 Plan carefully\n    quadrant-2 Quick wins\n    quadrant-3 Fill-ins\n    quadrant-4 Avoid\n    Templates: [0.3, 0.8]\n    Plugins: [0.75, 0.6]\n    Dark mode: [0.2, 0.35]' },
-    { id: 'git', name: 'Git graph', icon: 'diagram', lang: 'mermaid', code: 'gitGraph\n    commit\n    branch feature\n    checkout feature\n    commit\n    commit\n    checkout main\n    merge feature\n    commit' },
-    { id: 'graphviz', name: 'Graphviz (DOT)', icon: 'diagram', lang: 'dot', code: 'digraph G {\n    rankdir=LR;\n    node [shape=box, style=rounded];\n    Idea -> Draft -> Review -> Publish;\n    Review -> Draft [label="edits"];\n}' },
-    { id: 'plantuml', name: 'PlantUML (needs Java)', icon: 'diagram', lang: 'plantuml', code: '@startuml\nactor Writer\nWriter -> mdcraft : open template\nmdcraft --> Writer : document\n@enduml' },
-    { id: 'wavedrom', name: 'Timing (WaveDrom)', icon: 'chart-line', lang: 'wavedrom', code: '{ signal: [\n  { name: "clk",  wave: "p......" },\n  { name: "req",  wave: "0.1..0." },\n  { name: "ack",  wave: "0..1.0." }\n]}' },
+    { id: 'flowchart', group: 'Mermaid', name: 'Flowchart', icon: 'dg-flow', lang: 'mermaid', code: 'flowchart LR\n    A[Start] --> B{Decision?}\n    B -- Yes --> C[Do the thing]\n    B -- No --> D[Skip it]\n    C --> E((Done))\n    D --> E' },
+    { id: 'sequence', group: 'Mermaid', name: 'Sequence diagram', icon: 'dg-sequence', lang: 'mermaid', code: 'sequenceDiagram\n    autonumber\n    participant U as User\n    participant A as App\n    participant S as Server\n    U->>A: Click "Save"\n    A->>S: POST /documents\n    S-->>A: 201 Created\n    A-->>U: Saved ✓' },
+    { id: 'class', group: 'Mermaid', name: 'Class diagram', icon: 'dg-class', lang: 'mermaid', code: 'classDiagram\n    class Document {\n      +String title\n      +String body\n      +save()\n    }\n    class Template {\n      +String id\n      +instantiate() Document\n    }\n    Template ..> Document : creates' },
+    { id: 'state', group: 'Mermaid', name: 'State diagram', icon: 'dg-state', lang: 'mermaid', code: 'stateDiagram-v2\n    [*] --> Draft\n    Draft --> Review : submit\n    Review --> Draft : changes requested\n    Review --> Published : approve\n    Published --> [*]' },
+    { id: 'er', group: 'Mermaid', name: 'Entity relationship diagram (ERD)', icon: 'dg-er', lang: 'mermaid', code: 'erDiagram\n    CUSTOMER ||--o{ ORDER : places\n    ORDER ||--|{ LINE_ITEM : contains\n    PRODUCT ||--o{ LINE_ITEM : "ordered in"' },
+    { id: 'gantt', group: 'Mermaid', name: 'Gantt (timeline)', icon: 'dg-gantt', lang: 'mermaid', code: 'gantt\n    title Project plan\n    dateFormat YYYY-MM-DD\n    section Discovery\n    Interviews        :a1, 2026-11-02, 10d\n    Synthesis         :a2, after a1, 5d\n    section Build\n    Prototype         :b1, after a2, 15d\n    Pilot             :b2, after b1, 10d' },
+    { id: 'pie', group: 'Mermaid', name: 'Pie', icon: 'chart-pie', lang: 'mermaid', code: 'pie title Time spent\n    "Writing" : 45\n    "Editing" : 30\n    "Meetings" : 15\n    "Coffee" : 10' },
+    { id: 'mindmap', group: 'Mermaid', name: 'Mind map', icon: 'dg-mindmap', lang: 'mermaid', code: 'mindmap\n  root((Product))\n    Users\n      Writers\n      Teams\n    Features\n      Editor\n      Templates\n      Slides\n    Platforms\n      macOS\n      Windows\n      Linux' },
+    { id: 'timeline', group: 'Mermaid', name: 'Timeline', icon: 'dg-timeline', lang: 'mermaid', code: 'timeline\n    title Roadmap\n    Q1 : Research : Hiring\n    Q2 : Beta release\n    Q3 : General availability\n    Q4 : Enterprise features' },
+    { id: 'journey', group: 'Mermaid', name: 'User journey', icon: 'dg-journey', lang: 'mermaid', code: 'journey\n    title Writing a report\n    section Draft\n      Pick a template: 5: Writer\n      Write the content: 3: Writer\n    section Share\n      Export to PDF: 4: Writer\n      Present to the team: 5: Writer, Team' },
+    { id: 'quadrant', group: 'Mermaid', name: 'Quadrant', icon: 'dg-quadrant', lang: 'mermaid', code: 'quadrantChart\n    title Impact vs effort\n    x-axis Low effort --> High effort\n    y-axis Low impact --> High impact\n    quadrant-1 Plan carefully\n    quadrant-2 Quick wins\n    quadrant-3 Fill-ins\n    quadrant-4 Avoid\n    Templates: [0.3, 0.8]\n    Plugins: [0.75, 0.6]\n    Dark mode: [0.2, 0.35]' },
+    { id: 'git', group: 'Mermaid', name: 'Git graph', icon: 'dg-git', lang: 'mermaid', code: 'gitGraph\n    commit\n    branch feature\n    checkout feature\n    commit\n    commit\n    checkout main\n    merge feature\n    commit' },
+    { id: "gv-flow", group: "Graphviz", name: "Processes, flows & logic (dot)", icon: "dg-graphviz", lang: "dot", code: "digraph Flowchart {\n    rankdir=LR;\n    node [shape=box, style=rounded];\n    Start -> Validate;\n    Validate [shape=diamond, style=\"\"];\n    Validate -> Process [label=\"valid\"];\n    Validate -> Error [label=\"invalid\"];\n    Process -> End;\n}" },
+    { id: "gv-arch", group: "Graphviz", name: "Architecture & infrastructure (dot, fdp)", icon: "dg-component", lang: "dot", code: "digraph Architecture {\n    rankdir=LR;\n    subgraph cluster_edge {\n        label=\"Edge Tier\";\n        Client -> \"Load Balancer\" -> \"API Gateway\";\n    }\n    subgraph cluster_services {\n        label=\"Backend\";\n        \"API Gateway\" -> \"Auth Service\";\n        \"API Gateway\" -> \"Order Service\" -> Postgres;\n    }\n}" },
+    { id: "gv-deps", group: "Graphviz", name: "Software & build dependencies (dot, sfdp)", icon: "dg-sankey", lang: "dot", code: "digraph Dependencies {\n    \"app\" -> {\"auth\" \"billing\" \"utils\"};\n    \"auth\" -> {\"crypto\" \"utils\"};\n    \"billing\" -> {\"db\" \"utils\"};\n}" },
+    { id: "gv-data", group: "Graphviz", name: "Data, schemas & models (dot, neato)", icon: "dg-er", lang: "dot", code: "digraph ERD {\n    rankdir=LR;\n    node [shape=record];\n    Users [label=\"{Users|id : int PK\\nemail : varchar}\"];\n    Orders [label=\"{Orders|id : int PK\\nuser_id : int FK}\"];\n    Users -> Orders [label=\"1..*\"];\n}" },
+    { id: "gv-radial", group: "Graphviz", name: "Hierarchies, radial & circular maps (twopi, circo)", icon: "sa-cycle", lang: "dot", code: "digraph RadialMap {\n    layout=twopi;\n    root=\"Core\";\n    \"Core\" -> {\"Network\" \"Storage\" \"Compute\"};\n    \"Network\" -> {\"DNS\" \"CDN\"};\n    \"Storage\" -> {\"S3\" \"Redis\"};\n}" },
+    { id: "pu-sequence", group: "PlantUML", sub: "UML diagrams", name: "Sequence diagram", icon: "dg-sequence", lang: "plantuml", code: "@startuml\nactor Writer\nparticipant Glyphra\nWriter -> Glyphra : open template\nGlyphra --> Writer : new document\nWriter -> Glyphra : save\n@enduml" },
+    { id: "pu-usecase", group: "PlantUML", sub: "UML diagrams", name: "Use case diagram", icon: "dg-usecase", lang: "plantuml", code: "@startuml\nleft to right direction\nactor User\nrectangle App {\n  User --> (Open a document)\n  User --> (Export to PDF)\n  (Export to PDF) .> (Print) : include\n}\n@enduml" },
+    { id: "pu-class", group: "PlantUML", sub: "UML diagrams", name: "Class diagram", icon: "dg-class", lang: "plantuml", code: "@startuml\nclass Document {\n  +title : String\n  +save()\n}\nclass Template\nTemplate <|-- Document\n@enduml" },
+    { id: "pu-object", group: "PlantUML", sub: "UML diagrams", name: "Object diagram", icon: "dg-class", lang: "plantuml", code: "@startuml\nobject report {\n  title = \"Q4 report\"\n  pages = 12\n}\nobject author {\n  name = \"Kris\"\n}\nreport --> author : written by\n@enduml" },
+    { id: "pu-activity", group: "PlantUML", sub: "UML diagrams", name: "Activity diagram", icon: "dg-activity", lang: "plantuml", code: "@startuml\nstart\n:Write;\nif (Ready?) then (yes)\n  :Publish;\nelse (no)\n  :Review;\nendif\nstop\n@enduml" },
+    { id: "pu-component", group: "PlantUML", sub: "UML diagrams", name: "Component diagram", icon: "dg-component", lang: "plantuml", code: "@startuml\n[Editor] --> [Renderer]\n[Renderer] --> [Preview]\ndatabase Files\n[Editor] --> Files\n@enduml" },
+    { id: "pu-deploy", group: "PlantUML", sub: "UML diagrams", name: "Deployment diagram", icon: "dg-block", lang: "plantuml", code: "@startuml\nnode \"Laptop\" {\n  artifact \"Glyphra.app\" as app\n}\nnode \"Server\" {\n  database \"Documents\" as db\n}\napp --> db : sync\n@enduml" },
+    { id: "pu-state", group: "PlantUML", sub: "UML diagrams", name: "State diagram", icon: "dg-state", lang: "plantuml", code: "@startuml\n[*] --> Draft\nDraft --> Review : submit\nReview --> Published : approve\nPublished --> [*]\n@enduml" },
+    { id: "pu-timing", group: "PlantUML", sub: "UML diagrams", name: "Timing diagram", icon: "dg-wavedrom", lang: "plantuml", code: "@startuml\nrobust \"Web Browser\" as WB\nconcise \"Web User\" as WU\n\n@0\nWU is Idle\nWB is Idle\n\n@100\nWU is Waiting\nWB is Processing\n\n@300\nWB is Waiting\n@enduml" },
+    { id: "pu-json", group: "PlantUML", sub: "Other diagrams", name: "JSON data", icon: "file-code", lang: "plantuml", code: "@startjson\n{\n  \"title\": \"Report\",\n  \"pages\": 12,\n  \"tags\": [\"draft\", \"internal\"],\n  \"author\": { \"name\": \"Kris\" }\n}\n@endjson" },
+    { id: "pu-yaml", group: "PlantUML", sub: "Other diagrams", name: "YAML data", icon: "file-code", lang: "plantuml", code: "@startyaml\ntitle: Report\npages: 12\ntags:\n  - draft\n  - internal\nauthor:\n  name: Kris\n@endyaml" },
+    { id: "pu-nwdiag", group: "PlantUML", sub: "Other diagrams", name: "Network diagram (nwdiag)", icon: "dg-block", lang: "plantuml", code: "@startuml\nnwdiag {\n  network dmz {\n    address = \"210.x.x.x/24\"\n    web01 [address = \"210.x.x.1\"];\n    web02 [address = \"210.x.x.2\"];\n  }\n  network internal {\n    address = \"172.x.x.x/24\";\n    web01 [address = \"172.x.x.1\"];\n    db01;\n  }\n}\n@enduml" },
+    { id: "pu-salt", group: "PlantUML", sub: "Other diagrams", name: "Wireframe graphical interface", icon: "dg-block", lang: "plantuml", code: "@startsalt\n{\n  Login    | \"MyName   \"\n  Password | \"****     \"\n  [Cancel] | [  OK   ]\n}\n@endsalt" },
+    { id: "pu-archimate", group: "PlantUML", sub: "Other diagrams", name: "Archimate diagram", icon: "dg-component", lang: "plantuml", code: "@startuml\n!include <archimate/Archimate>\nBusiness_Actor(customer, \"Customer\")\nBusiness_Service(orders, \"Order service\")\nApplication_Component(shop, \"Web shop\")\nRel_Serving(orders, customer, \"serves\")\nRel_Realization(shop, orders)\n@enduml" },
+    { id: "pu-sdl", group: "PlantUML", sub: "Other diagrams", name: "Specification & description language (SDL)", icon: "dg-activity", lang: "plantuml", code: "@startuml\nstart\n:Ready;\n:next(o); <<procedure>>\n:Receiving;\nsplit\n  :nak(i); <<input>>\n  :ack(o); <<output>>\nsplit again\n  :ack(i); <<input>>\n  :i := i + 1; <<task>>\n  :ack(o); <<output>>\nsplit again\n  :check; <<save>>\nend split\n:finish;\nstop\n@enduml" },
+    { id: "pu-ditaa", group: "PlantUML", sub: "Other diagrams", name: "Ditaa diagram", icon: "dg-block", lang: "plantuml", code: "@startditaa\n+--------+   +-------+    +-------+\n|        | --+ ditaa +--> |       |\n|  Text  |   +-------+    |diagram|\n|Document|   |!magic!|    |       |\n|     {d}|   |       |    |       |\n+---+----+   +-------+    +-------+\n    :                         ^\n    |       Lots of work      |\n    +-------------------------+\n@endditaa" },
+    { id: "pu-gantt", group: "PlantUML", sub: "Other diagrams", name: "Gantt diagram", icon: "dg-gantt", lang: "plantuml", code: "@startgantt\nProject starts 2026-01-05\n[Prototype design] lasts 15 days\n[Test prototype] lasts 10 days\n[Test prototype] starts at [Prototype design]'s end\n@endgantt" },
+    { id: "pu-mindmap", group: "PlantUML", sub: "Other diagrams", name: "Mind map diagram", icon: "dg-mindmap", lang: "plantuml", code: "@startmindmap\n* Product\n** Users\n** Features\n*** Editor\n*** Slides\n@endmindmap" },
+    { id: "pu-wbs", group: "PlantUML", sub: "Other diagrams", name: "Work breakdown structure diagram (WBS)", icon: "sa-hierarchy", lang: "plantuml", code: "@startwbs\n* Launch\n** Design phase\n*** Prototype\n*** Review\n** Build phase\n*** Develop\n*** Test\n@endwbs" },
+    { id: "pu-math", group: "PlantUML", sub: "Other diagrams", name: "Mathematics (AsciiMath or JLaTeXMath)", icon: "eq-sum", lang: "plantuml", code: "@startmath\nf(t)=(a_0)/2 + sum_(n=1)^ooo (a_n cos((n pi t)/L) + b_n sin((n pi t)/L))\n@endmath" },
+    { id: "pu-erd", group: "PlantUML", sub: "Other diagrams", name: "Entity relationship diagram (ERD)", icon: "dg-er", lang: "plantuml", code: "@startuml\nentity User {\n  *id : number <<generated>>\n  --\n  *name : text\n}\nentity Order {\n  *id : number <<generated>>\n  --\n  user_id : number <<FK>>\n}\nUser ||--o{ Order\n@enduml" },
+    { id: "wd-signal", group: "WaveDrom", name: "Digital timing & waveform diagrams (signal)", icon: "dg-wavedrom", lang: "wavedrom", code: "{\n  signal: [\n    { name: 'clk',  wave: 'p.....|...' },\n    { name: 'Data', wave: 'x.345x|=.x', data: ['head', 'body', 'tail', 'data'] },\n    { name: 'Req',  wave: '0.1..0|1.0', node: '..a..b....' },\n    {},\n    { name: 'Ack',  wave: '0...10|..1', node: '....c....d' }\n  ],\n  edge: [\n    'a~>c t_ack',\n    'b~>d t_rel'\n  ]\n}" },
+    { id: "wd-reg", group: "WaveDrom", name: "Register & bitfield maps (reg)", icon: "dg-bitfield", lang: "wavedrom", code: "{\n  reg: [\n    { bits: 4,  name: 'MODE',  attr: 'RW',  type: 7 },\n    { bits: 2,  name: 'EN',    rotate: -45, type: 6 },\n    { bits: 2,  name: 'IRQ',   rotate: -45, type: 5 },\n    { bits: 4 },\n    { bits: 4,  name: 'ERR',   attr: 'W1C', type: 2 },\n    { bits: 16, name: 'COUNT', attr: 'RO',  type: 3 }\n  ],\n  config: {\n    bits: 32,\n    lanes: 2,\n    hspace: 760\n  }\n}" },
+    { id: "wd-assign", group: "WaveDrom", name: "Logic schematics (assign)", icon: "dg-block", lang: "wavedrom", code: "{\n  assign: [\n    ['xor_out', ['|',\n      ['&', ['~', 'a'], 'b'],\n      ['&', ['~', 'b'], 'a']\n    ]],\n    ['q_out', ['ffern', 'd', 'clk', 'en', 'rst_n']]\n  ]\n}" },
+    { id: "wd-rtl", group: "WaveDrom", name: "Live simulation & RTL views (WaveQL / RTL Viz)", icon: "dg-block", lang: "wavedrom", code: "{\n  assign: [\n    ['sum', ['+', 'a', 'b']],\n    ['sel', ['?:', 'mode', 'sum', ['^', 'a', 'b']]],\n    ['q', ['ffe', 'sel', 'clk', 'en']]\n  ]\n}" },
   ];
   MD.charts = [
     { id: 'bar', name: 'Bar chart', icon: 'chart', code: '{\n  type: "bar",\n  data: {\n    labels: ["Q1", "Q2", "Q3", "Q4"],\n    datasets: [\n      { label: "2025", data: [12, 19, 15, 22] },\n      { label: "2026", data: [16, 23, 21, 30] }\n    ]\n  },\n  options: { plugins: { title: { display: true, text: "Revenue (k€)" } } }\n}' },
@@ -64,16 +91,61 @@
     { id: 'CAUTION', name: 'Caution', text: 'The risks or negative outcomes of an action.' },
   ];
   MD.codeLanguages = [['python', 'Python'], ['javascript', 'JavaScript'], ['typescript', 'TypeScript'], ['rust', 'Rust'], ['bash', 'Shell (bash)'], ['json', 'JSON'], ['yaml', 'YAML'], ['sql', 'SQL'], ['html', 'HTML'], ['css', 'CSS'], ['go', 'Go'], ['java', 'Java'], ['csharp', 'C#'], ['cpp', 'C++'], ['text', 'Plain text']];
+  // A small "Hello, world!" example for every language in the code menu
+  // A small example per language: each one does something different (not just "Hello, world")
+  MD.hello = {
+    "python": "# Prime numbers below 50 and a few statistics\nfrom statistics import mean, median\n\ndef primes(limit):\n    sieve = [True] * limit\n    sieve[0:2] = [False, False]\n    for i in range(2, int(limit ** 0.5) + 1):\n        if sieve[i]:\n            sieve[i * i::i] = [False] * len(sieve[i * i::i])\n    return [n for n, is_prime in enumerate(sieve) if is_prime]\n\nfound = primes(50)\nprint(\"Primes:\", found)\nprint(\"Count :\", len(found))\nprint(\"Mean  :\", round(mean(found), 2), \"median:\", median(found))",
+    "javascript": "// Count the words in a text and show the most frequent ones\nconst text = \"the quick brown fox jumps over the lazy dog the end\";\nconst counts = {};\nfor (const word of text.split(\" \")) {\n  counts[word] = (counts[word] || 0) + 1;\n}\nconst top = Object.entries(counts)\n  .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))\n  .slice(0, 3);\nconsole.log(JSON.stringify(top));\nconsole.table(top.map(([word, n]) => ({ word, n })));",
+    "typescript": "// A typed interface and a generic helper\ninterface Product {\n  name: string;\n  price: number;\n}\n\nfunction total<T>(items: T[], pick: (item: T) => number): number {\n  return items.reduce((sum, item) => sum + pick(item), 0);\n}\n\nconst cart: Product[] = [\n  { name: \"Notebook\", price: 4.5 },\n  { name: \"Pen\", price: 1.25 },\n  { name: \"Ruler\", price: 2 },\n];\nconsole.log(`Items: ${cart.length}, total: ${total(cart, (p) => p.price).toFixed(2)}`);",
+    "java": "import java.util.*;\nimport java.util.stream.*;\n\npublic class Main {\n    record Person(String name, int age) {}\n\n    public static void main(String[] args) {\n        List<Person> people = List.of(new Person(\"Ada\", 36), new Person(\"Linus\", 28), new Person(\"Grace\", 45));\n        List<String> adults = people.stream()\n            .filter(p -> p.age() > 30)\n            .sorted(Comparator.comparing(Person::name))\n            .map(Person::name)\n            .collect(Collectors.toList());\n        System.out.println(\"Older than 30: \" + adults);\n        System.out.println(\"Average age: \" + people.stream().mapToInt(Person::age).average().orElse(0));\n    }\n}",
+    "csharp": "using System;\nusing System.Linq;\n\nvar scores = new[] { 72, 91, 85, 64, 98 };\nvar passed = scores.Where(s => s >= 70).OrderByDescending(s => s);\nConsole.WriteLine($\"Passed: {string.Join(\", \", passed)}\");\nConsole.WriteLine($\"Average: {scores.Average():F1}\");",
+    "c": "#include <stdio.h>\n\n/* Multiply two 2x2 matrices */\nint main(void) {\n    int a[2][2] = {{1, 2}, {3, 4}};\n    int b[2][2] = {{5, 6}, {7, 8}};\n    int c[2][2] = {{0}};\n    for (int i = 0; i < 2; i++)\n        for (int j = 0; j < 2; j++)\n            for (int k = 0; k < 2; k++)\n                c[i][j] += a[i][k] * b[k][j];\n    for (int i = 0; i < 2; i++)\n        printf(\"%d %d\\n\", c[i][0], c[i][1]);\n    return 0;\n}",
+    "cpp": "#include <algorithm>\n#include <iostream>\n#include <map>\n#include <string>\n#include <vector>\n\nint main() {\n    std::vector<std::string> words = {\"pear\", \"apple\", \"fig\", \"apple\", \"pear\", \"apple\"};\n    std::map<std::string, int> counts;\n    for (const auto& w : words) counts[w]++;\n    std::vector<std::pair<std::string, int>> sorted(counts.begin(), counts.end());\n    std::sort(sorted.begin(), sorted.end(), [](auto& x, auto& y) { return x.second > y.second; });\n    for (const auto& [word, n] : sorted) std::cout << word << \": \" << n << \"\\n\";\n    return 0;\n}",
+    "rust": "// A trait, two structs and an iterator\ntrait Shape {\n    fn area(&self) -> f64;\n}\n\nstruct Circle(f64);\nstruct Rect(f64, f64);\n\nimpl Shape for Circle {\n    fn area(&self) -> f64 { std::f64::consts::PI * self.0 * self.0 }\n}\nimpl Shape for Rect {\n    fn area(&self) -> f64 { self.0 * self.1 }\n}\n\nfn main() {\n    let shapes: Vec<Box<dyn Shape>> = vec![Box::new(Circle(1.5)), Box::new(Rect(2.0, 3.0))];\n    let total: f64 = shapes.iter().map(|s| s.area()).sum();\n    println!(\"Total area: {total:.2}\");\n}",
+    "go": "package main\n\nimport (\n\t\"fmt\"\n\t\"sync\"\n)\n\n// Square numbers in parallel with goroutines\nfunc main() {\n\tvar wg sync.WaitGroup\n\tresults := make([]int, 5)\n\tfor i := range results {\n\t\twg.Add(1)\n\t\tgo func(n int) {\n\t\t\tdefer wg.Done()\n\t\t\tresults[n] = (n + 1) * (n + 1)\n\t\t}(i)\n\t}\n\twg.Wait()\n\tfmt.Println(\"Squares:\", results)\n}",
+    "php": "<?php\n// Sort an associative array and format the output\n$stock = [\"apples\" => 12, \"pears\" => 4, \"plums\" => 9];\narsort($stock);\nforeach ($stock as $fruit => $count) {\n    printf(\"%-8s %3d\\n\", $fruit, $count);\n}\necho \"Total: \" . array_sum($stock) . \"\\n\";",
+    "swift": "// An enum with associated values and a switch\nenum Weather {\n    case sunny\n    case rainy(mm: Int)\n    case snowy(cm: Int)\n}\n\nfunc describe(_ w: Weather) -> String {\n    switch w {\n    case .sunny: return \"Sunny: wear sunglasses\"\n    case .rainy(let mm): return \"Rain, \\(mm) mm: take an umbrella\"\n    case .snowy(let cm): return \"Snow, \\(cm) cm: take a scarf\"\n    }\n}\n\nfor w in [Weather.sunny, .rainy(mm: 6), .snowy(cm: 3)] {\n    print(describe(w))\n}",
+    "kotlin": "data class Book(val title: String, val pages: Int)\n\nfun main() {\n    val books = listOf(Book(\"Short\", 90), Book(\"Medium\", 240), Book(\"Long\", 610))\n    val (long, short) = books.partition { it.pages > 200 }\n    println(\"Long: ${long.map { it.title }}\")\n    println(\"Short: ${short.map { it.title }}\")\n    println(\"Pages in total: ${books.sumOf { it.pages }}\")\n}",
+    "dart": "// A class with a getter and a list transformation\nclass Rectangle {\n  final double width, height;\n  Rectangle(this.width, this.height);\n  double get area => width * height;\n}\n\nvoid main() {\n  final shapes = [Rectangle(2, 3), Rectangle(4, 5), Rectangle(1, 1)];\n  final areas = shapes.map((s) => s.area).toList()..sort();\n  print('Areas: $areas');\n  print('Largest: ${areas.last}');\n}",
+    "objectivec": "#import <Foundation/Foundation.h>\n\nint main(int argc, const char * argv[]) {\n    @autoreleasepool {\n        NSArray *names = @[@\"Mia\", @\"Noah\", @\"Eva\", @\"Liam\"];\n        NSArray *sorted = [names sortedArrayUsingSelector:@selector(compare:)];\n        NSLog(@\"Sorted: %@\", [sorted componentsJoinedByString:@\", \"]);\n        NSLog(@\"Longest name has %lu letters\", (unsigned long)[[names valueForKeyPath:@\"@max.length\"] unsignedIntegerValue]);\n    }\n    return 0;\n}",
+    "r": "# Summary statistics and a linear fit\nx <- c(1, 2, 3, 4, 5, 6, 7, 8)\ny <- c(2.1, 3.9, 6.2, 7.8, 10.1, 12.2, 13.8, 16.1)\nprint(summary(y))\nfit <- lm(y ~ x)\ncat(\"Slope:\", round(coef(fit)[2], 3), \"Intercept:\", round(coef(fit)[1], 3), \"\\n\")",
+    "julia": "# Solve a small system of linear equations\nusing LinearAlgebra\n\nA = [2.0 1.0; 1.0 3.0]\nb = [3.0, 5.0]\nx = A \\ b\nprintln(\"Solution: \", round.(x, digits = 3))\nprintln(\"Determinant: \", det(A))",
+    "fortran": "program integrate\n    implicit none\n    integer, parameter :: n = 1000\n    real(8) :: h, s\n    integer :: i\n    ! trapezoidal rule for sin(x) from 0 to pi\n    h = acos(-1.0d0) / n\n    s = 0.0d0\n    do i = 1, n - 1\n        s = s + sin(i * h)\n    end do\n    s = h * (s + 0.5d0 * (sin(0.0d0) + sin(n * h)))\n    print '(A, F8.5)', 'Integral of sin(x) from 0 to pi: ', s\nend program integrate",
+    "sql": "-- A small table, some rows and a grouped query\nCREATE TABLE orders (customer TEXT, amount REAL);\nINSERT INTO orders VALUES ('Ada', 12.5), ('Bo', 40), ('Ada', 7.5), ('Bo', 10), ('Cy', 3);\n\nSELECT customer, COUNT(*) AS orders, SUM(amount) AS total\nFROM orders\nGROUP BY customer\nORDER BY total DESC;",
+    "graphql": "# Ask for a user, their latest posts and a comment count\nquery UserWithPosts($id: ID!, $first: Int = 3) {\n  user(id: $id) {\n    name\n    posts(first: $first, orderBy: CREATED_AT_DESC) {\n      title\n      commentCount\n    }\n  }\n}",
+    "cypher": "// People who know each other, and the friends of friends\nMATCH (a:Person {name: 'Ada'})-[:KNOWS]->(b:Person)-[:KNOWS]->(c:Person)\nWHERE c <> a\nRETURN DISTINCT c.name AS friendOfFriend\nORDER BY friendOfFriend",
+    "json": "{\n  \"name\": \"glyphra\",\n  \"version\": \"0.3.1\",\n  \"scripts\": { \"build\": \"cargo build --release\" },\n  \"keywords\": [\"markdown\", \"editor\"],\n  \"private\": true\n}",
+    "yaml": "# A small service definition\nservice:\n  name: web\n  replicas: 3\n  ports: [80, 443]\n  env:\n    LOG_LEVEL: info\n    FEATURES:\n      - search\n      - export",
+    "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<library>\n  <book id=\"1\" lang=\"en\">\n    <title>Markdown in practice</title>\n    <author>A. Writer</author>\n  </book>\n  <book id=\"2\" lang=\"nl\">\n    <title>Schrijven met tekst</title>\n    <author>B. Schrijver</author>\n  </book>\n</library>",
+    "toml": "# Application settings\ntitle = \"Glyphra\"\n\n[server]\nhost = \"127.0.0.1\"\nport = 8080\n\n[[plugins]]\nname = \"charts\"\nenabled = true",
+    "bash": "# Count the files per extension in the current folder\nfor f in *; do\n  [ -f \"$f\" ] && echo \"${f##*.}\"\ndone | sort | uniq -c | sort -rn | head -5\necho \"Folder: $(basename \"$PWD\")\"",
+    "powershell": "# Services sorted by name and a calculated property\n$numbers = 1..5\n$squares = $numbers | ForEach-Object { [pscustomobject]@{ Number = $_; Square = $_ * $_ } }\n$squares | Format-Table -AutoSize\n\"Sum of squares: $(($squares | Measure-Object Square -Sum).Sum)\"",
+    "terraform": "variable \"environment\" {\n  type    = string\n  default = \"dev\"\n}\n\nresource \"local_file\" \"greeting\" {\n  filename = \"${path.module}/${var.environment}.txt\"\n  content  = \"Deployed to ${var.environment}\"\n}\n\noutput \"path\" {\n  value = local_file.greeting.filename\n}",
+    "ansible": "- name: Prepare a web server\n  hosts: webservers\n  become: true\n  vars:\n    packages: [nginx, git]\n  tasks:\n    - name: Install packages\n      ansible.builtin.package:\n        name: \"{{ item }}\"\n        state: present\n      loop: \"{{ packages }}\"\n    - name: Start nginx\n      ansible.builtin.service:\n        name: nginx\n        state: started\n        enabled: true"
+};
+  // Code blocks by kind of language: [group, [[fence id, name], …]]
+  MD.codeGroups = [
+    ['General', [['python', 'Python'], ['javascript', 'JavaScript'], ['typescript', 'TypeScript'], ['java', 'Java'], ['csharp', 'C#'], ['c', 'C'], ['cpp', 'C++'], ['rust', 'Rust'], ['go', 'Go'], ['php', 'PHP']]],
+    ['Mobile', [['swift', 'Swift'], ['kotlin', 'Kotlin'], ['dart', 'Dart'], ['javascript', 'JavaScript'], ['typescript', 'TypeScript'], ['java', 'Java'], ['objectivec', 'Objective-C']]],
+    ['Statistics and mathematics', [['python', 'Python'], ['r', 'R'], ['julia', 'Julia'], ['fortran', 'Fortran']]],
+    ['Database & data querying', [['sql', 'SQL'], ['graphql', 'GraphQL'], ['cypher', 'Cypher']]],
+    ['Data serialization', [['json', 'JSON'], ['yaml', 'YAML'], ['xml', 'XML'], ['toml', 'TOML']]],
+    ['Shell scripting', [['bash', 'Bash'], ['powershell', 'PowerShell'], ['terraform', 'Terraform'], ['yaml', 'Ansible', 'ansible']]],
+  ];
+  // Languages that can run in the preview ("Run code chunks" in the settings); they get a Code | Result frame
+  MD.runnable = ['python', 'javascript', 'typescript', 'java', 'csharp', 'c', 'cpp', 'rust', 'go', 'php', 'swift', 'kotlin', 'dart', 'objectivec', 'r', 'julia', 'fortran', 'sql', 'bash', 'powershell'];
   MD.equations = [
-    { name: 'Inline math', tex: null, inline: true },
-    { name: 'Display equation', tex: S + 'E = mc^2' + S },
-    { name: 'Quadratic formula', tex: 'x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}' },
-    { name: 'Sum', tex: '\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}' },
-    { name: 'Integral', tex: '\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}' },
-    { name: 'Matrix', tex: 'A = \\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}' },
-    { name: 'Aligned equations', tex: '\\begin{aligned}\nf(x) &= (x+1)^2 \\\\\n     &= x^2 + 2x + 1\n\\end{aligned}' },
-    { name: 'Cases', tex: '|x| = \\begin{cases} x & x \\ge 0 \\\\ -x & x < 0 \\end{cases}' },
-    { name: 'Chemical equation', tex: '\\ce{2H2 + O2 -> 2H2O}' },
+    { name: 'Inline math', icon: 'eq-inline', tex: null, inline: true },
+    { name: 'Display equation', icon: 'eq-display', tex: S + 'E = mc^2' + S },
+    { name: 'Quadratic formula', icon: 'eq-quadratic', tex: 'x = \\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}' },
+    { name: 'Sum', icon: 'eq-sum', tex: '\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}' },
+    { name: 'Integral', icon: 'eq-integral', tex: '\\int_0^\\infty e^{-x^2}\\,dx = \\frac{\\sqrt{\\pi}}{2}' },
+    { name: 'Matrix', icon: 'eq-matrix', tex: 'A = \\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}' },
+    { name: 'Aligned equations', icon: 'eq-aligned', tex: '\\begin{aligned}\nf(x) &= (x+1)^2 \\\\\n     &= x^2 + 2x + 1\n\\end{aligned}' },
+    { name: 'Cases', icon: 'eq-cases', tex: '|x| = \\begin{cases} x & x \\ge 0 \\\\ -x & x < 0 \\end{cases}' },
+    { name: 'Fraction', icon: 'eq-fraction', tex: '\\frac{a}{b} + \\frac{c}{d} = \\frac{ad + bc}{bd}' },
+    { name: 'Limit', icon: 'eq-limit', tex: '\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1' },
+    { name: 'Chemical equation', icon: 'eq-chemical', tex: '\\ce{2H2 + O2 -> 2H2O}' },
   ];
   MD.slideLayouts = {
     title: { name: 'Title slide', icon: 'slide-title', cls: 'title', body: '# ' + S + 'Presentation title' + S + '\n\nSubtitle or tagline\n\n**' + '{{author}}' + '** · ' + '{{date}}' },
@@ -466,12 +538,22 @@
     const rel = await MD.relativeAsset(p, false);
     E.insertBlock('@import "' + rel + '" {caption="' + S + MD.basename(p).replace(/\.\w+$/, '') + S + '"}');
   } });
-  C('insert.picture', { ...ed, label: 'Picture…', icon: 'picture', keywords: 'image photo figure', run: async () => {
-    const p = await MD.pickFile({ title: 'Insert a picture', filter: 'image', extensions: ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'avif', 'bmp', 'heic', 'tif', 'tiff'] });
+  MD.imageTypes = ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'avif', 'bmp', 'ico', 'tif', 'tiff', 'heic'];
+  const insertImage = (rel, alt) => E.insertBlock('![' + S + alt + S + '](' + encodePath(rel) + ' "' + alt + '")');
+  // Image ▾ › from a file: the file is copied into the images folder of the document
+  C('insert.picture', { ...ed, label: 'Image from file…', icon: 'picture', keywords: 'image picture photo figure png jpg', run: async () => {
+    const p = await MD.pickFile({ title: 'Insert an image', filter: 'image', extensions: MD.imageTypes });
     if (!p) return;
     const rel = await MD.relativeAsset(p, true);
-    const alt = MD.basename(p).replace(/\.\w+$/, '').replace(/[-_]+/g, ' ');
-    E.insertBlock('![' + S + alt + S + '](' + encodePath(rel) + ' "' + alt + '")');
+    insertImage(rel, MD.basename(p).replace(/\.\w+$/, '').replace(/[-_]+/g, ' '));
+  } });
+  // Image ▾ › from the clipboard: saved as a .png in the images folder of the document
+  C('insert.pictureClipboard', { ...ed, label: 'Image from clipboard…', icon: 'picture-clipboard', keywords: 'paste image screenshot png', run: async () => {
+    try {
+      const v = await MD.api('/api/clipboard-image', { doc: MD.docPath ? MD.docPath() : '' });
+      MD.toast(v.copied ? 'Image saved in the document’s images folder' : 'Image taken from the clipboard');
+      insertImage(v.path, MD.basename(decodeURI(v.path)).replace(/\.\w+$/, ''));
+    } catch (e) { MD.toast(String((e && e.message) || e).replace(/^.*?:\s*/, '') || 'There is no image on the clipboard.'); }
   } });
   C('insert.video', { ...ed, label: 'Video or audio…', icon: 'video', keywords: 'movie mp4 sound music youtube', run: async () => {
     const p = await MD.pickFile({ title: 'Insert a video or audio file', filter: 'image', extensions: ['mp4', 'webm', 'mkv', 'mov', 'avi', 'm4v', 'mp3', 'wav', 'ogg', 'm4a', 'flac'] });
@@ -518,17 +600,23 @@
     E.insertBlock(block);
   } });
   function bodyStart() { const m = /^---\r?\n[\s\S]*?\r?\n(---|\.\.\.)\r?\n?/.exec(E.get()); return m ? m[0].length : 0; }
-  C('insert.code', { ...ed, label: 'Code block', icon: 'code-block', key: 'Mod+Alt+C', keywords: 'snippet program fence', run: (a) => E.insertBlock('```' + ((a && a.lang) || 'python') + (a && a.run ? ' {cmd=true}' : '') + '\n' + S + ((a && a.code) || (a && a.lang === 'text' ? 'text' : '# code')) + S + '\n```') });
+  C('insert.code', { ...ed, label: 'Code block', icon: 'code-block', key: 'Mod+Alt+C', keywords: 'snippet program fence', run: (a) => E.insertBlock('```' + ((a && a.lang) || 'python') + (MD.runnable.includes((a && a.lang) || 'python') ? ' {cmd=true tabs=run}' : '') + '\n' + S + ((a && a.code) || (a && MD.hello[a.example || a.lang]) || (a && a.lang === 'text' ? 'text' : '# code')) + S + '\n```') });
   C('insert.mathInline', { ...ed, label: 'Inline equation', icon: 'sigma', key: 'Mod+Shift+M', keywords: 'math latex formula', run: () => { const s = E.selectedText(); E.insert('$' + S + (s || 'x^2') + S + '$'); } });
   C('insert.math', { ...ed, label: 'Equation', icon: 'math', keywords: 'math latex formula katex', run: (a) => E.insertBlock('$$\n' + ((a && a.tex) || S + 'E = mc^2' + S) + '\n$$') });
-  C('insert.diagram', { ...ed, label: 'Diagram', icon: 'diagram', keywords: 'mermaid flowchart uml graph', run: (a) => { const d = MD.diagrams.find((x) => x.id === ((a && a.id) || 'flowchart')); E.insertBlock('```' + d.lang + '\n' + d.code + '\n```'); } });
+  C('insert.diagram', { ...ed, label: 'Diagram', icon: 'diagram', keywords: 'mermaid flowchart uml graph', run: (a) => { const d = MD.diagrams.find((x) => x.id === ((a && a.id) || 'flowchart')); E.insertBlock('```' + d.lang + ' {tabs=true}\n' + d.code + '\n```'); } });
   C('insert.chart', { ...ed, label: 'Chart', icon: 'chart', keywords: 'graph plot bar line pie chartjs', run: (a) => { const d = MD.charts.find((x) => x.id === ((a && a.id) || 'bar')); E.insertBlock('```' + (d.lang || 'chart') + '\n' + d.code + '\n```'); } });
   C('insert.callout', { ...ed, label: 'Callout', icon: 'callout', keywords: 'alert note tip warning admonition box', run: (a) => { const c = MD.callouts.find((x) => x.id === ((a && a.id) || 'NOTE')); const sel = E.selectedText(); E.insertBlock('> [!' + c.id + ']\n> ' + S + (sel || c.text) + S); } });
   C('insert.details', { ...ed, label: 'Collapsible section', icon: 'chevron-down', keywords: 'details summary spoiler fold', run: () => E.insertBlock('<details>\n<summary>' + S + 'Click to expand' + S + '</summary>\n\nHidden content.\n\n</details>') });
   C('insert.hr', { ...ed, label: 'Horizontal line', icon: 'hr', keywords: 'rule divider separator', run: () => E.insertBlock('---') });
+  // Date & time follows the region of the application settings (Settings › Region); without it the browser's own
   C('insert.date', { ...ed, label: 'Date & time…', icon: 'calendar', keywords: 'today now', run: async (a) => {
-    const d = new Date();
-    const fmts = [d.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' }), d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }), d.toISOString().slice(0, 10), d.toLocaleDateString(), d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }), d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })];
+    let fmts = [];
+    try { fmts = ((await MD.api('/api/datetime')) || {}).formats || []; } catch (e) { /* use the browser's */ }
+    if (!fmts.length) {
+      const d = new Date();
+      fmts = [d.toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' }), d.toLocaleDateString(), d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }), d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), d.toISOString().slice(0, 10)];
+    }
+    fmts = [...new Set(fmts)];
     if (a && a.quick) { E.insert(fmts[0]); return; }
     MD.menu(a && a.anchor || document.querySelector('[data-cmd="insert.date"]') || { x: innerWidth / 2, y: 120 }, fmts.map((f) => ({ label: f, run: () => E.insert(f) })));
   } });
@@ -549,10 +637,24 @@
     grid.addEventListener('click', (ev) => { const b = ev.target.closest('.md-symbol'); if (b) { MD.closeMenu(); E.insert(b.textContent); } });
     MD.popup(a && a.anchor || document.querySelector('[data-cmd="insert.symbol"]') || { x: innerWidth / 2, y: 120 }, h('div', h('div.md-menu-header', 'Symbols'), grid));
   } });
-  C('insert.molecule', { ...ed, label: '3D molecule', icon: 'molecule', keywords: 'chemistry protein pdb smiles', run: () => E.insertBlock('```molstar {pdb=1CRN height=360 title="Crambin" spin=true}\n```') });
-  C('insert.smiles', { ...ed, label: 'Chemical structure', icon: 'molecule', keywords: 'chemistry smiles', run: () => E.insertBlock('```smiles\nCC(=O)OC1=CC=CC=C1C(=O)O aspirin\nCN1C=NC2=C1C(=O)N(C(=O)N2C)C caffeine\n```') });
-  C('insert.import', { ...ed, label: 'Include a file…', icon: 'file-text', keywords: 'import include embed markdown code', run: async () => {
+  C('insert.molecule', { ...ed, label: '3D molecule', icon: 'ch-3d', keywords: 'chemistry protein pdb smiles', run: (a) => E.insertBlock('```molstar {pdb=' + ((a && a.pdb) || '1CRN') + ' height=360 title="' + ((a && a.pdb) ? 'Protein ' + a.pdb : 'Crambin') + '" spin=true}\n```') });
+  C('insert.smiles', { ...ed, label: 'Chemical structure', icon: 'ch-benzene', keywords: 'chemistry smiles', run: () => E.insertBlock('```smiles\nCC(=O)OC1=CC=CC=C1C(=O)O aspirin\nCN1C=NC2=C1C(=O)N(C(=O)N2C)C caffeine\n```') });
+  // Include file: the file is copied into the files folder of the document and shown as a symbol with its name
+  // (above, left, right or under it): a link `[name](files/x.pdf "file:under")`
+  C('insert.import', { ...ed, label: 'Include file…', icon: 'file-text', keywords: 'attach embed document spreadsheet presentation pdf symbol link', run: async () => {
     const p = await MD.pickFile({ title: 'Include a file', filter: 'all' });
+    if (!p) return;
+    const name = MD.basename(p);
+    const place = MD.select([['under', 'Under the symbol'], ['above', 'Above the symbol'], ['left', 'Left of the symbol'], ['right', 'Right of the symbol']], MD.pref('includePlace') || 'under');
+    const label = h('input.md-input', { value: name, spellcheck: false });
+    const v = await MD.dialog({ title: 'Include file', width: 460, body: h('div', h('p.md-hint', name), MD.field('Name shown with the symbol', label), MD.field('Place of the name', place)), buttons: [{ label: 'Cancel', value: null }, { label: 'Include', primary: true, value: () => ({ name: label.value.trim() || name, place: place.value }) }] });
+    if (!v) return;
+    MD.setPref('includePlace', v.place);
+    const rel = await MD.relativeAsset(p, true, 'file');
+    E.insertBlock('[' + v.name.replace(/[\[\]]/g, '') + '](' + encodePath(rel) + ' "file:' + v.place + '")');
+  } });
+  C('insert.importContent', { ...ed, label: 'Content of a file (@import)…', icon: 'file-doc', keywords: 'import include text markdown csv code', run: async () => {
+    const p = await MD.pickFile({ title: 'Include the content of a file', filter: 'all' });
     if (!p) return;
     E.insertBlock('@import "' + await MD.relativeAsset(p, false) + '"');
   } });
@@ -678,7 +780,7 @@
   C('help.search', { label: 'Search commands', icon: 'search', key: 'Alt+Q', keywords: 'tell me palette', run: () => { const s = document.getElementById('md-search'); s.focus(); s.select(); } });
   C('help.palette', { label: 'Command palette', icon: 'command', key: 'Mod+Shift+P', run: () => MD.run('help.search') });
   C('help.shortcuts', { label: 'Keyboard shortcuts', icon: 'keyboard', key: 'Mod+/', run: () => MD.shortcutsDialog() });
-  C('help.about', { label: 'About MdCraft', icon: 'logo', run: () => MD.openBackstage('about') });
+  C('help.about', { label: 'About Glyphra', icon: 'logo', run: () => MD.openBackstage('about') });
   C('help.markdown', { label: 'Markdown guide', icon: 'help', keywords: 'syntax help manual tour', run: () => MD.uiNew('welcome') });
 
   // ================================================================== keyboard

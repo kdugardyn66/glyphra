@@ -253,7 +253,20 @@ pub fn all_closing() {
 fn forget_recovery(model: Signal<AppModel>) {
     let m = model.read();
     for t in &m.tabs {
-        let dirs: Vec<PathBuf> = t.path.parent().map(|p| p.to_path_buf()).into_iter().chain([m.settings.documents_dir.clone()]).collect();
+        // Looking into a folder under Documents, Desktop or Downloads makes macOS ask "Glyphra would like to
+        // access files in your Documents folder". A saved document without changes has no recovery copy (saving
+        // removes it), so nothing is looked up for it. The folder next to a document is only searched while it
+        // has changes; the documents folder only for a document that has no file yet (its copy lives there).
+        let saved = t.path.is_file();
+        if saved && !t.dirty {
+            continue;
+        }
+        let mut dirs: Vec<PathBuf> = Vec::new();
+        if saved {
+            dirs.extend(t.path.parent().map(|p| p.to_path_buf()));
+        } else {
+            dirs.push(m.settings.documents_dir.clone());
+        }
         gl_editor::package::recovery_forget(&t.path, &t.title, &dirs, !t.dirty);
     }
 }

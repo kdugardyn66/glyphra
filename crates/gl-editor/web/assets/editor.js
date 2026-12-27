@@ -565,17 +565,33 @@
   /** Inline formats active at the cursor (approximate: looks at the syntax tree). */
   E.activeFormats = () => {
     const out = new Set();
-    const pos = view.state.selection.main.head;
-    const line = view.state.doc.lineAt(pos);
-    const before = line.text.slice(0, pos - line.from), after = line.text.slice(pos - line.from);
-    const count = (s, m) => s.split(m).length - 1;
-    if (count(before, '**') % 2 === 1 && after.includes('**')) out.add('bold');
-    if ((count(before.replace(/\*\*/g, ''), '*') % 2 === 1 && after.replace(/\*\*/g, '').includes('*')) || (count(before.replace(/__/g, ''), '_') % 2 === 1 && /(^|[^_])_([^_]|$)/.test(after))) out.add('italic');
-    if (count(before, '~~') % 2 === 1 && after.includes('~~')) out.add('strike');
-    if (count(before, '==') % 2 === 1 && after.includes('==')) out.add('highlight');
-    if (count(before, '`') % 2 === 1 && after.includes('`')) out.add('code');
-    if (/<u>[^<]*$/.test(before) && after.includes('</u>')) out.add('underline');
+    const sel = view.state.selection.main;
+    const line = view.state.doc.lineAt(sel.head);
     const t = line.text;
+    const from = Math.min(sel.from, sel.to) - line.from, to = Math.max(sel.from, sel.to) - line.from;
+    const inside = (s, e) => s <= from && Math.min(to, t.length) <= e;
+    // the inline spans of the line: [start, end) of every piece of formatted text, markers included
+    const spans = (re, mask) => {
+      const res = [];
+      let m;
+      re.lastIndex = 0;
+      while ((m = re.exec(mask))) res.push([m.index, m.index + m[0].length]);
+      return res;
+    };
+    // code first: what is inside `…` is not formatted; its characters are hidden from the other searches
+    let rest = t;
+    const codeSpans = spans(/(`+)(?!`)[^`]*?[^`]\1(?!`)|(`)(?!`)[^`]\2/g, rest);
+    for (const [s, e] of codeSpans) { if (inside(s, e)) out.add('code'); rest = rest.slice(0, s) + ' '.repeat(e - s) + rest.slice(e); }
+    const any = (list) => list.some(([s, e]) => inside(s, e));
+    if (any(spans(/(\*\*\*|___)(?=\S)[\s\S]+?(?<=\S)\1/g, rest))) { out.add('bold'); out.add('italic'); }
+    if (any(spans(/(\*\*|__)(?=\S)[\s\S]+?(?<=\S)\1/g, rest))) out.add('bold');
+    const noBold = rest.replace(/\*\*|__/g, '  ');
+    if (any(spans(/(\*|_)(?=\S)[^*_]+?(?<=\S)\1/g, noBold))) out.add('italic');
+    if (any(spans(/~~(?=\S)[\s\S]+?(?<=\S)~~/g, rest))) out.add('strike');
+    if (any(spans(/==(?=\S)[\s\S]+?(?<=\S)==/g, rest))) out.add('highlight');
+    const tag = (names, name) => { if (any(spans(new RegExp('<(' + names + ')\\b[^>]*>[\\s\\S]*?</\\1\\s*>', 'gi'), rest))) out.add(name); };
+    tag('b|strong', 'bold'); tag('i|em', 'italic'); tag('u|ins', 'underline'); tag('s|del|strike', 'strike'); tag('mark', 'highlight');
+    tag('sub', 'sub'); tag('sup', 'sup'); tag('code', 'code');
     if (/^\s*[-*+]\s+\[[ xX]\]/.test(t)) out.add('task');
     else if (/^\s*[-*+]\s/.test(t)) out.add('bullet');
     else if (/^\s*\d+[.)]\s/.test(t)) out.add('number');

@@ -26,6 +26,21 @@ fn ready() -> &'static Mutex<HashSet<u64>> {
 pub fn init(config_dir: &Path) {
     gl_editor::util::on_shared_templates_changed(gl_core::files::reload_standard_templates);
     gl_editor::util::set_config_dir(config_dir.join("editor"));
+    // Insert › Date & time follows the region of the settings (formats and, for the names, the language)
+    gl_editor::util::set_date_formatter(|| {
+        let f = gl_core::region::current();
+        let now = gl_core::region::now();
+        let p = |s: &str| gl_core::region::pattern(s, now);
+        vec![
+            p(&f.long_date),
+            p(&f.short_date),
+            p(&f.short_datetime),
+            p(&f.long_datetime),
+            p(&f.short_time),
+            p(&f.long_time),
+            p("yyyy-MM-dd"),
+        ]
+    });
     gl_editor::package::clean_old();
     set_template_dirs();
     // templates of older versions (.mdd, .mds) become .mtd and .mtp files of the user

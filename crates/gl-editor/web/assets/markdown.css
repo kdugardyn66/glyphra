@@ -116,8 +116,13 @@
 .markdown-body .ml-chunk-tabs button { font: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid transparent; border-bottom: 0; border-radius: 6px 6px 0 0; background: transparent; color: var(--fg-muted); cursor: pointer; margin-bottom: -1px; }
 .markdown-body .ml-chunk-tabs button:hover { color: var(--fg); }
 .markdown-body .ml-tabbed:not(.ml-show-code) [data-tab="out"], .markdown-body .ml-tabbed.ml-show-code [data-tab="code"] { background: var(--canvas); color: var(--fg); border-color: var(--border); font-weight: 600; }
-.markdown-body .ml-tabbed > pre.ml-code { display: none; margin: 0; border: 0; border-radius: 0; }
-.markdown-body .ml-tabbed.ml-show-code > pre.ml-code { display: block; }
+.markdown-body .ml-tabbed > pre.ml-code, .markdown-body .ml-tabbed > .ml-datatable { display: none; margin: 0; border: 0; border-radius: 0; }
+.markdown-body .ml-tabbed.ml-show-code > pre.ml-code, .markdown-body .ml-tabbed.ml-show-code > .ml-datatable { display: block; }
+.markdown-body .ml-datatable { padding: 8px 12px; overflow: auto; }
+.markdown-body .ml-datatable table { margin: 0; width: auto; min-width: 40%; }
+.markdown-body .ml-datatable .ml-tsrc { display: none; }
+.markdown-body .ml-datatable th:first-child:empty { background: transparent; }
+.markdown-body .ml-tabbed.ml-show-code > :not(pre.ml-code):not(.ml-datatable):not(.ml-chunk-tabs),
 .markdown-body .ml-tabbed.ml-show-code > .ml-chunk-out, .markdown-body .ml-tabbed.ml-show-code > .ml-chunk-note { display: none; }
 .markdown-body .ml-tabbed > .ml-chunk-out, .markdown-body .ml-tabbed > .ml-chunk-note { border: 0; border-radius: 0; }
 .markdown-body .ml-molstar-box { position: relative; width: 100%; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
@@ -210,3 +215,16 @@
 [style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) :is(ol, ul) :is(ol, ul) :is(ol, ul) :is(ol, ul) :is(ol, ul) > li { counter-increment: ml6; position: relative; padding-left: var(--md-lp6, .64cm); }
 [style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) :is(ol, ul) :is(ol, ul) :is(ol, ul) :is(ol, ul) :is(ol, ul) > li::before { content: var(--md-m6); position: var(--md-bp6, absolute); left: var(--md-ba6, 0); width: var(--md-bw6, .64cm); text-align: var(--md-j6, left); margin-right: var(--md-bg6, 0); margin-left: var(--md-bl6, 0); }
 [style*="--md-ml"] :is(ol, ul:not(.contains-task-list)) > li > p:first-child { display: inline; }
+
+/* Include file: a file symbol with its name */
+a.ml-file { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; color: inherit; padding: 6px 8px; border-radius: 8px; vertical-align: middle; max-width: 220px; }
+a.ml-file:hover { background: rgba(120, 130, 140, .14); }
+a.ml-file-under { flex-direction: column; text-align: center; }
+a.ml-file-above { flex-direction: column-reverse; text-align: center; }
+a.ml-file-left { flex-direction: row-reverse; }
+a.ml-file-right { flex-direction: row; }
+a.ml-file .ml-file-sym { position: relative; display: inline-flex; flex: none; color: #5b6b7b; }
+a.ml-file .ml-file-sym svg { width: 44px; height: 44px; stroke-width: 1.2; }
+a.ml-file .ml-file-sym small { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 8px; font-weight: 700; letter-spacing: .02em; }
+a.ml-file .ml-file-name { font-size: .85em; min-width: 4.5em; overflow-wrap: break-word; line-height: 1.25; }
+.markdown-body .ml-chunk-tabs button.ml-has-error { color: var(--danger-fg, #cf222e); }

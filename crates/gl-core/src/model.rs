@@ -90,8 +90,8 @@ impl SettingsSection {
         SettingsSection::ModelAssignment,
         SettingsSection::McpServers,
         SettingsSection::MdCode,
-        SettingsSection::MdFonts,
         SettingsSection::MdEditor,
+        SettingsSection::MdFonts,
         SettingsSection::MdPreview,
     ];
     pub fn group(self) -> SettingsGroup {

@@ -549,6 +549,33 @@ fn sp_attr(ctx: &Ctx, node: &AstNode) -> String {
 /// Turns a fenced code block into HTML. Returns `None` to leave it to comrak.
 pub fn render_fence(ctx: &Ctx, lang: &str, attrs: &[(String, String)], code: &str, sp: &str) -> Option<String> {
     let cls = classes(attrs).join(" ");
+    // ```chart {tabs=table}: a chart or SmartArt with a "Chart | Table" switch; the table is filled in by the page
+    if attr(attrs, "tabs") == Some("table") && attr(attrs, "cmd").is_none() {
+        let rest: Vec<(String, String)> = attrs.iter().filter(|(k, _)| k != "tabs").cloned().collect();
+        if let Some(inner) = render_fence(ctx, lang, &rest, code, "") {
+            let first = if matches!(lang, "smartart" | "smart-art") { "SmartArt" } else { "Chart" };
+            let ck = hash(&format!("table\n{lang}\n{code}"));
+            return Some(format!(
+                "<div class=\"ml-chunk ml-tabbed\" data-ck=\"{ck}\"{sp}><div class=\"ml-chunk-tabs\" role=\"tablist\">\
+                 <button type=\"button\" role=\"tab\" data-tab=\"out\">{first}</button><button type=\"button\" role=\"tab\" data-tab=\"code\">Table</button></div>\
+                 <div class=\"ml-code ml-datatable\" data-kind=\"{}\"><pre class=\"ml-tsrc\">{}</pre></div>{inner}</div>",
+                escape_html(lang),
+                escape_html(code)
+            ));
+        }
+    }
+    // ```mermaid {tabs=true}: the diagram with a "Diagram | Code" switch above it
+    if attr_true(attrs, "tabs") && attr(attrs, "cmd").is_none() {
+        let rest: Vec<(String, String)> = attrs.iter().filter(|(k, _)| k != "tabs").cloned().collect();
+        if let Some(inner) = render_fence(ctx, lang, &rest, code, "") {
+            let code_html = code_block_html(lang, &rest, code, "");
+            let ck = hash(&format!("tabs\n{lang}\n{code}"));
+            return Some(format!(
+                "<div class=\"ml-chunk ml-tabbed\" data-ck=\"{ck}\"{sp}><div class=\"ml-chunk-tabs\" role=\"tablist\">\
+                 <button type=\"button\" role=\"tab\" data-tab=\"out\">Diagram</button><button type=\"button\" role=\"tab\" data-tab=\"code\">Code</button></div>{code_html}{inner}</div>"
+            ));
+        }
+    }
     // Code chunks: ```python {cmd=true}
     if let Some(cmd) = attr(attrs, "cmd") {
         if cmd != "false" {
@@ -601,6 +628,8 @@ pub fn render_fence(ctx: &Ctx, lang: &str, attrs: &[(String, String)], code: &st
         "flow" | "flowchart" | "flowchart.js" => Some(diagram_div(ctx, "flow", code, sp, &cls, attrs)),
         "chart" | "chartjs" | "chart.js" => Some(diagram_div(ctx, "chart", code, sp, &cls, attrs)),
         "plotly" => Some(diagram_div(ctx, "plotly", code, sp, &cls, attrs)),
+        "chart3d" | "chart-3d" => Some(diagram_div(ctx, "chart3d", code, sp, &cls, attrs)),
+        "smartart" | "smart-art" => Some(diagram_div(ctx, "smartart", code, sp, &cls, attrs)),
         "smiles" => Some(diagram_div(ctx, "smiles", code, sp, &cls, attrs)),
         // 3D molecules (Mol*): ```pdb, ```sdf …, or ```molstar with the format detected
         "molstar" | "mol3d" | "molecule" => Some(molstar_div(
@@ -742,16 +771,29 @@ fn server_block(ctx: &Ctx, kind: &str, key_src: &str, sp: &str, cls: &str, job: 
 }
 
 /// ```python {cmd=true} … ``` — runs the code (when allowed) and shows its output.
+/// With `tabs=run` the block is a frame with a "Code" and a "Result" button; the Result button exists only when
+/// running code is allowed in the settings, and carries a warning sign when the run failed.
 fn code_chunk(ctx: &Ctx, lang: &str, cmd: &str, attrs: &[(String, String)], code: &str, sp: &str) -> Option<String> {
     let dir = ctx.base_dir();
     let (argv, ext) = crate::diagrams::interpreter(ctx.settings, lang, cmd, &ctx.roots, &dir)?;
+    let run_tabs = attr(attrs, "tabs") == Some("run");
     // hide=true: the output is shown, with a "Graph / Diagram | Code" switch to see the code
     let tabbed = attr_true(attrs, "hide");
-    let shown_attrs: Vec<(String, String)> = attrs.iter().filter(|(k, _)| k != "cmd" && k != "hide").cloned().collect();
+    let shown_attrs: Vec<(String, String)> = attrs.iter().filter(|(k, _)| k != "cmd" && k != "hide" && k != "tabs").cloned().collect();
     let code_html = code_block_html(lang, &shown_attrs, code, "");
+    if run_tabs && !ctx.allow_scripts {
+        // running is off: just the code, without a Result button
+        return Some(code_block_html(lang, &shown_attrs, code, sp));
+    }
     let ck = hash(&format!("{lang}\n{code}"));
-    let chunk = |inner: String, extra: &str| {
-        if tabbed {
+    let chunk = |inner: String, extra: &str, failed: bool| {
+        if run_tabs {
+            let (cls, label) = if failed { (" class=\"ml-has-error\"", "⚠ Result") } else { ("", "Result") };
+            format!(
+                "<div class=\"ml-chunk ml-tabbed{extra}\" data-ck=\"{ck}\"{sp}><div class=\"ml-chunk-tabs\" role=\"tablist\">\
+                 <button type=\"button\" role=\"tab\" data-tab=\"code\">Code</button><button type=\"button\" role=\"tab\" data-tab=\"out\"{cls}>{label}</button></div>{code_html}{inner}</div>"
+            )
+        } else if tabbed {
             let graphic = ["<img", "<svg", "ml-diagram", "ml-plotly", "<video"].iter().any(|t| inner.contains(t));
             let label = if graphic { "Graph / Diagram" } else { "Output" };
             format!(
@@ -767,6 +809,7 @@ fn code_chunk(ctx: &Ctx, lang: &str, cmd: &str, attrs: &[(String, String)], code
         return Some(chunk(
             format!("<div class=\"ml-chunk-note\">▶ {} chunk not run — code execution is off</div>", escape_html(lang)),
             "",
+            false,
         ));
     }
     let args: Vec<String> = attr(attrs, "args").and_then(|a| serde_json::from_str(a).ok()).unwrap_or_default();
@@ -782,17 +825,23 @@ fn code_chunk(ctx: &Ctx, lang: &str, cmd: &str, attrs: &[(String, String)], code
             crate::jobs::Lookup::Pending(stale) => {
                 ctx.pending.set(ctx.pending.get() + 1);
                 return Some(match stale {
-                    Some(json) => chunk(format_chunk_output(ctx, &json, attrs), " ml-stale"),
-                    None => chunk("<div class=\"ml-chunk-note\">⏳ running…</div>".into(), " ml-pending"),
+                    Some(json) => chunk(format_chunk_output(ctx, &json, attrs), " ml-stale", chunk_failed(&json)),
+                    None => chunk("<div class=\"ml-chunk-note\">⏳ running…</div>".into(), " ml-pending", false),
                 });
             }
         },
         None => crate::jobs::run_now(|| job),
     };
     Some(match result {
-        Ok(json) => chunk(format_chunk_output(ctx, &json, attrs), ""),
-        Err(e) => chunk(error_box(&e, ""), ""),
+        Ok(json) => chunk(format_chunk_output(ctx, &json, attrs), "", chunk_failed(&json)),
+        Err(e) => chunk(error_box(&e, ""), "", true),
     })
+}
+
+/// Whether a finished run ended in an error (a non-zero exit or the time limit).
+fn chunk_failed(json: &str) -> bool {
+    let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+    v["timedOut"].as_bool() == Some(true) || v["status"].as_i64().map(|c| c != 0).unwrap_or(true)
 }
 
 fn format_chunk_output(ctx: &Ctx, json: &str, attrs: &[(String, String)]) -> String {
@@ -1538,6 +1587,58 @@ mod tests {
         assert!(r.html.contains("&quot;format&quot;:&quot;sdf&quot;"), "{}", r.html);
         assert!(r.html.contains("&quot;pdb&quot;:&quot;1CRN&quot;"), "{}", r.html);
         assert!(r.html.contains("language-pdb"), "{}", r.html);
+    }
+
+    #[test]
+    fn code_chunks_run_when_allowed() {
+        let s = Settings::default();
+        let mut c = ctx(&s);
+        c.allow_scripts = true;
+        let r = render("```python {cmd=true}\nprint('hi' + str(6*7))\n```\n", &c);
+        assert!(r.html.contains("hi42"), "{}", r.html);
+        let r = render("```python {cmd=true}\nprint(1)\n```\n", &ctx(&s));
+        assert!(r.html.contains("code execution is off"), "{}", r.html);
+    }
+
+    #[test]
+    fn code_frame_has_code_and_result_buttons() {
+        let s = Settings::default();
+        let mut c = ctx(&s);
+        // running is off: no Result button, only the code
+        let r = render("```python {cmd=true tabs=run}\nprint(1)\n```\n", &c);
+        assert!(!r.html.contains("Result") && r.html.contains("language-python"), "{}", r.html);
+        c.allow_scripts = true;
+        let r = render("```python {cmd=true tabs=run}\nprint(6*7)\n```\n", &c);
+        assert!(r.html.contains(">Code<") && r.html.contains(">Result<") && r.html.contains("42"), "{}", r.html);
+        // an error is shown in the result and marked on the button
+        let r = render("```python {cmd=true tabs=run}\nraise ValueError('boom')\n```\n", &c);
+        assert!(r.html.contains("ml-has-error") && r.html.contains("⚠ Result") && r.html.contains("boom"), "{}", r.html);
+        // other languages run too (sh is always there)
+        let r = render("```bash {cmd=true tabs=run}\necho from-bash\n```\n", &c);
+        assert!(r.html.contains("from-bash"), "{}", r.html);
+        let r = render("```sql {cmd=true tabs=run}\nSELECT 1+1 AS two;\n```\n", &c);
+        assert!(r.html.contains("ml-chunk"), "{}", r.html);
+    }
+
+    #[test]
+    fn diagrams_get_a_diagram_code_switch() {
+        let s = Settings::default();
+        let r = render("```mermaid {tabs=true}\nflowchart LR\n  A --> B\n```\n", &ctx(&s));
+        assert!(
+            r.html.contains("ml-tabbed") && r.html.contains("data-tab=\"code\"") && r.html.contains("data-kind=\"mermaid\""),
+            "{}",
+            r.html
+        );
+        assert!(r.html.contains("language-mermaid"), "{}", r.html);
+        assert!(!r.html.contains("tabs=true"), "{}", r.html);
+    }
+
+    #[test]
+    fn charts_get_a_chart_table_switch() {
+        let s = Settings::default();
+        let r = render("```smartart {type=process tabs=table}\n- A\n- B\n```\n", &ctx(&s));
+        assert!(r.html.contains("ml-datatable") && r.html.contains(">Table<") && r.html.contains(">SmartArt<"), "{}", r.html);
+        assert!(r.html.contains("data-kind=\"smartart\""), "{}", r.html);
     }
 
     #[test]

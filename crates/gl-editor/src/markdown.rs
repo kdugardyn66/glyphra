@@ -1613,11 +1613,13 @@ mod tests {
         // an error is shown in the result and marked on the button
         let r = render("```python {cmd=true tabs=run}\nraise ValueError('boom')\n```\n", &c);
         assert!(r.html.contains("ml-has-error") && r.html.contains("⚠ Result") && r.html.contains("boom"), "{}", r.html);
-        // other languages run too (sh is always there)
-        let r = render("```bash {cmd=true tabs=run}\necho from-bash\n```\n", &c);
-        assert!(r.html.contains("from-bash"), "{}", r.html);
-        let r = render("```sql {cmd=true tabs=run}\nSELECT 1+1 AS two;\n```\n", &c);
-        assert!(r.html.contains("ml-chunk"), "{}", r.html);
+        // other languages run too (needs `sh`, which Windows does not have: there the block stays plain code)
+        if !cfg!(windows) {
+            let r = render("```bash {cmd=true tabs=run}\necho from-bash\n```\n", &c);
+            assert!(r.html.contains("from-bash"), "{}", r.html);
+            let r = render("```sql {cmd=true tabs=run}\nSELECT 1+1 AS two;\n```\n", &c);
+            assert!(r.html.contains("ml-chunk"), "{}", r.html);
+        }
     }
 
     #[test]

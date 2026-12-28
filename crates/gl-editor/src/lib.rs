@@ -29,6 +29,7 @@ pub mod media;
 pub mod odf;
 pub mod package;
 pub mod prefs;
+pub mod refs;
 pub mod sheets;
 pub mod slides;
 pub mod user_templates;

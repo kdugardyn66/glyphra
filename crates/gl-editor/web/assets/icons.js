@@ -223,6 +223,23 @@
     'file-image': '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><circle cx="10" cy="12" r="1.3" class="a"/><path d="m7.5 19 3-3 2 2 2-2 2 3" class="a"/>',
     'file-code': '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="m10 12-2 2.5 2 2.5M14 12l2 2.5-2 2.5" class="a"/>',
     'file-archive': '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M11 6h2M11 9h2M11 12h2" class="a"/><rect x="10" y="14" width="4" height="4" rx=".8" class="a"/>',
+    // ---------------------------------------------------------------- references
+    'toc-text': '<path d="M4 6h9M4 11h6M4 16h9" /><path d="M17 11v8m-4-4h8" class="a"/>',
+    'toc-update': '<path d="M4 5h9M4 10h6M4 15h5M4 20h6"/><path d="M20 9a5 5 0 1 0 .5 4M20 5v4h-4" class="a"/>',
+    'toc-delete': '<path d="M4 5h10M4 10h7M4 15h10M4 20h7"/><path d="m15 14 6 6m0-6-6 6" class="a"/>',
+    'caption': '<rect x="4" y="3" width="16" height="11" rx="1.5"/><path d="m6 12 4-4 3 3 2-2 3 3"/><path d="M6 18h12M8 21h8" class="a"/>',
+    'tof': '<rect x="3" y="3" width="8" height="6" rx="1"/><path d="M14 4h7M14 8h7" stroke-dasharray="1.5 2" class="a"/><rect x="3" y="13" width="8" height="6" rx="1"/><path d="M14 14h7M14 18h7" stroke-dasharray="1.5 2" class="a"/>',
+    'crossref': '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3A4 4 0 0 0 11 18.7l1-1" class="a"/>',
+    'toa-mark': '<path d="M9 4a3 3 0 0 0-3 3c0 2.5 3 2.5 3 5s-3 2.5-3 5a3 3 0 0 0 3 3" /><path d="M15 8h5M15 12h5M15 16h3" class="a"/>',
+    'toa': '<path d="M5 4h14M5 9h14M5 14h14M5 19h9" stroke-dasharray="1.5 2"/><path d="M19 17a2 2 0 1 0-2 2" class="a"/>',
+    'endnote': '<path d="M4 5h12M4 9h12M4 13h8"/><path d="M18 4h2v7" class="a"/><path d="M4 19h16M4 22h16" stroke-dasharray="2 2"/>',
+    'note-options': '<path d="M4 7h10M18 7h2M4 12h2M10 12h10M4 17h8M16 17h4"/><circle cx="16" cy="7" r="2" class="a"/><circle cx="8" cy="12" r="2" class="a"/><circle cx="14" cy="17" r="2" class="a"/>',
+    'note-prev': '<path d="M4 6h10M4 11h10M4 16h7"/><path d="M18 19V8m-3 3 3-3 3 3" class="a"/>',
+    'note-next': '<path d="M4 6h10M4 11h10M4 16h7"/><path d="M18 5v11m-3-3 3 3 3-3" class="a"/>',
+    'cite': '<path d="M5 18c2.5-1 4-3 4-6V7H4v5h4"/><path d="M15 18c2.5-1 4-3 4-6V7h-5v5h4"/><path d="M12 3v3m-1.5-1.5h3" class="a"/>',
+    'cite-style': '<path d="M4 18 9 5l5 13M6 14h6"/><path d="M16 9h5m-5 4h5m-5 4h3" class="a"/>',
+    'bibliography': '<path d="M5 4h11a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h11"/><path d="M9 8h5M9 11h5" class="a"/>',
+    'sources': '<path d="M4 6c0-1 3.6-2 8-2s8 1 8 2-3.6 2-8 2-8-1-8-2z"/><path d="M4 6v6c0 1 3.6 2 8 2s8-1 8-2V6M4 12v6c0 1 3.6 2 8 2s8-1 8-2v-6" class="a"/>',
   };
 
   /** `<svg>` markup for icon `name` (size in px). */

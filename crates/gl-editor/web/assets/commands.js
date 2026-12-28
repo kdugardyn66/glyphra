@@ -349,6 +349,7 @@
   /** The template of the field text: the first number of the type is replaced by <type>. */
   const toTemplate = (text, num) => { const t = cleanText(text, 40), m = standalone(token(num)).exec(t); return m ? t.slice(0, m.index) + '<type>' + t.slice(m.index + m[0].length) : t; };
   const fromTemplate = (tpl, num) => String(tpl).replace('<type>', token(num));
+  MD.numberFields = (init) => numberFields(init);
   const numberFields = (init) => {
     const num = MD.select(NUMS.map(([id, l]) => [id, l]), init.num);
     const format = h('input.md-input', { value: fromTemplate(init.format, init.num), placeholder: '1.', spellcheck: false, maxlength: 40 });

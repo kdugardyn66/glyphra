@@ -18,6 +18,13 @@
         return { label: g, icon: top[g], children };
       });
     },
+    toc: (anchor) => MD.refMenus.toc(anchor),
+    addText: () => MD.refMenus.addText(),
+    updateToc: () => MD.refMenus.updateToc(),
+    footnote: () => MD.refMenus.footnote(),
+    endnote: () => MD.refMenus.endnote(),
+    cite: () => MD.refMenus.cite(),
+    style: () => MD.refMenus.style(),
     image: () => [{ label: 'Image from file…', icon: 'picture', cmd: 'insert.picture' }, { label: 'Image from clipboard…', icon: 'picture-clipboard', cmd: 'insert.pictureClipboard' }],
     chart: (anchor) => { MD.chartGallery(anchor); return null; },
     include: () => [{ label: 'File as a symbol with its name…', icon: 'file-doc', cmd: 'insert.import' }, { label: 'Content of a file (@import)…', icon: 'file-text', cmd: 'insert.importContent' }],
@@ -453,7 +460,11 @@
       { label: 'Text', items: [{ col: [s('insert.date', { menu: 'date', dropOnly: true }), s('insert.emoji'), s('insert.symbol')] }] },
     ] },
     { id: 'references', label: 'References', groups: [
-      { label: 'Table of contents', items: [L('insert.toc')] },
+      { label: 'Table of Contents', items: [L('ref.toc', { label: 'Table of Contents', menu: 'toc', dropOnly: true }), { col: [s('ref.tocText', { label: 'Add Text', menu: 'addText', dropOnly: true }), s('ref.tocUpdate', { label: 'Update Table', menu: 'updateToc', dropOnly: true }), s('ref.tocDelete', { label: 'Delete Table' })] }] },
+      { label: 'Table of Figures', items: [L('ref.caption', { label: 'Caption' }), { col: [s('ref.tof', { label: 'Insert Table of Figures' }), s('ref.tofUpdate', { label: 'Update Table of Figures' }), s('ref.tofDelete', { label: 'Delete Table of Figures' })] }] },
+      { label: 'Table of Authorities', items: [L('ref.toaMark', { label: 'Mark' }), { col: [s('ref.toa', { label: 'Insert Table of Authorities' }), s('ref.toaUpdate', { label: 'Update Table of Authorities' }), s('ref.toaDelete', { label: 'Delete Table of Authorities' })] }] },
+      { label: 'Footnote and Endnote', items: [L('insert.footnote', { label: 'Footnote', menu: 'footnote', dropOnly: true }), L('ref.endnote', { label: 'Endnote', menu: 'endnote', dropOnly: true }), L('ref.noteOptions', { label: 'Note options' }), L('ref.crossref', { label: 'Cross-reference' })] },
+      { label: 'Citations', items: [{ col: [s('ref.insertCitation', { label: 'Insert citation', menu: 'cite', dropOnly: true }), s('ref.citations', { label: 'Citations' })] }, { col: [s('ref.style', { label: 'Style', menu: 'style', dropOnly: true }), s('ref.bibliography', { label: 'Bibliography' })] }] },
     ] },
     { id: 'design', label: 'Design', groups: [
       { label: 'Pages', items: [L('insert.cover')] },

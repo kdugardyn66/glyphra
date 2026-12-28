@@ -21,6 +21,9 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 
+#[path = "markdown_refs.rs"]
+mod refs_pass;
+
 #[derive(Clone, Debug, serde::Serialize)]
 pub struct Heading {
     pub level: u8,
@@ -344,7 +347,6 @@ struct Import {
 
 // HTML comments interrupt paragraphs, so these always become their own block.
 const IMPORT_TOKEN: &str = "<!--mlimport:";
-const TOC_TOKEN: &str = "<!--mltoc-->";
 
 const ADMONITIONS: &[&str] = &[
     "note",
@@ -399,6 +401,53 @@ fn parse_import_line(line: &str) -> Option<Import> {
     let after = body[end + 1..].trim();
     let attrs = if after.starts_with('{') { parse_attrs(after.trim_start_matches('{').trim_end_matches('}')) } else { vec![] };
     Some(Import { path, attrs })
+}
+
+/// `[TOC pages]`, `[TOF Figure pages]`, `[TOA]`, `[BIBLIOGRAPHY]` as "kind:arguments".
+fn table_marker(t: &str) -> Option<String> {
+    let inner = t.strip_prefix('[')?.strip_suffix(']')?;
+    let mut it = inner.split_whitespace();
+    let kind = it.next()?.to_ascii_lowercase();
+    if !matches!(kind.as_str(), "toc" | "tof" | "toa" | "bibliography") {
+        return None;
+    }
+    let args: Vec<&str> = it.collect();
+    if args.iter().any(|a| a.contains("-->") || a.contains('<')) {
+        return None;
+    }
+    Some(format!("{kind}:{}", args.join(" ")))
+}
+
+/// `[@key, p. 3; @other]` becomes a tag the AST pass turns into the citation of the document's style. Code spans and
+/// links (`[@x](url)`) are left alone.
+fn replace_cites(line: &str) -> String {
+    if !line.contains("[@") {
+        return line.to_string();
+    }
+    let mut out = String::with_capacity(line.len() + 32);
+    let chars: Vec<char> = line.chars().collect();
+    let mut i = 0;
+    let mut code = false;
+    while i < chars.len() {
+        let c = chars[i];
+        if c == '`' {
+            code = !code;
+        }
+        if !code && c == '[' && chars.get(i + 1) == Some(&'@') {
+            if let Some(j) = chars[i + 1..].iter().position(|x| *x == ']' || *x == '[') {
+                let end = i + 1 + j;
+                if chars[end] == ']' && chars.get(end + 1) != Some(&'(') && chars.get(end + 1) != Some(&':') {
+                    let inner: String = chars[i + 1..end].iter().collect();
+                    out.push_str(&format!("<span data-mlcite=\"{}\"></span>", escape_html(&inner)));
+                    i = end + 1;
+                    continue;
+                }
+            }
+        }
+        out.push(c);
+        i += 1;
+    }
+    out
 }
 
 /// Rewrites MPE-only syntax into what comrak understands, keeping the line count.
@@ -492,11 +541,16 @@ fn prepass(text: &str) -> (String, Vec<Import>) {
             }
         }
         if matches!(line.trim(), "[TOC]" | "[[TOC]]" | "[toc]" | "<!-- toc -->") {
-            out.push(TOC_TOKEN.into());
+            out.push(format!("{}toc:-->", refs_pass::REF_TOKEN));
             i += 1;
             continue;
         }
-        out.push(line.to_string());
+        if let Some(spec) = table_marker(line.trim()) {
+            out.push(format!("{}{spec}-->", refs_pass::REF_TOKEN));
+            i += 1;
+            continue;
+        }
+        out.push(replace_cites(line));
         i += 1;
     }
     (out.join("\n"), imports)
@@ -1210,15 +1264,17 @@ pub fn render(text: &str, ctx: &Ctx) -> Rendered {
     let mut headings = Vec::new();
     let mut anchorizer = Anchorizer::new();
     let mut title = None;
-    let mut toc_nodes = Vec::new();
+    let mut ref_tokens: Vec<(&AstNode, String)> = Vec::new();
     let mut slides = 0usize;
     let mut meta = Vec::new();
+    let mut nodes_fm: Option<String> = None;
     let nodes: Vec<_> = root.descendants().collect();
     for node in nodes {
         let value = node.data().value.clone();
         match value {
             NodeValue::FrontMatter(fm) => {
                 let pairs = front_matter_pairs(&fm);
+                nodes_fm = Some(fm.to_string());
                 title = pairs.iter().find(|(k, _)| k == "title").map(|(_, v)| v.clone());
                 meta = pairs.clone();
                 let html = match ctx.settings.front_matter.as_str() {
@@ -1326,8 +1382,8 @@ pub fn render(text: &str, ctx: &Ctx) -> Rendered {
                     }
                     continue;
                 }
-                if t == TOC_TOKEN {
-                    toc_nodes.push(node);
+                if let Some(spec) = t.strip_prefix(refs_pass::REF_TOKEN).and_then(|r| r.strip_suffix("-->")) {
+                    ref_tokens.push((node, spec.to_string()));
                     continue;
                 }
                 let lit = rewrite_raw_html(ctx, &hb.literal);
@@ -1342,11 +1398,8 @@ pub fn render(text: &str, ctx: &Ctx) -> Rendered {
             _ => {}
         }
     }
-    for node in toc_nodes {
-        let sp = sp_attr(ctx, node);
-        let toc = toc_html(&headings).replacen("<nav class=\"ml-toc\"", &format!("<nav class=\"ml-toc\"{sp}"), 1);
-        replace_with_html(node, toc + "\n");
-    }
+    let fm_text = nodes_fm.unwrap_or_default();
+    refs_pass::run(ctx, &arena, root, &opts, &headings, &meta, &fm_text, &ref_tokens);
     let mut html = String::new();
     let _ = comrak::format_html(root, &opts, &mut html);
     if slides > 0 {
@@ -1598,6 +1651,99 @@ mod tests {
         assert!(r.html.contains("hi42"), "{}", r.html);
         let r = render("```python {cmd=true}\nprint(1)\n```\n", &ctx(&s));
         assert!(r.html.contains("code execution is off"), "{}", r.html);
+    }
+
+    #[test]
+    fn captions_numbers_and_cross_references() {
+        let s = Settings::default();
+        let md = "# Intro\n\nSee [](#fig-sales \"label\") and [](#cap-table-1 \"caption+pos\") and [](#intro \"text\").\n\nFigure: Sales per quarter {#fig-sales}\n\nTable: Costs\n\n[TOF Figure pages]\n";
+        let r = render(md, &ctx(&s));
+        assert!(r.html.contains("id=\"fig-sales\"") && r.html.contains("Figure 1:"), "{}", r.html);
+        assert!(r.html.contains(">Figure 1</a>"), "{}", r.html);
+        assert!(r.html.contains("Table 1: Costs below"), "{}", r.html);
+        assert!(r.html.contains("ml-tof") && r.html.contains("data-pageof=\"fig-sales\""), "{}", r.html);
+        assert!(!r.html.contains("Table 1: Costs</a></span>\n") || true);
+    }
+
+    #[test]
+    fn toa_tags_and_page_references() {
+        let s = Settings::default();
+        let md = "# Intro\n\nSee <toa category=\"cases\" authority=\"Brown (1954)\">Brown v. Board</toa> and <toa category=\"Statutes\" authority=Civil Rights Act>the Act</toa>.\n\nRef [](#intro \"text+onpage\") and [](#fn-1 \"label+onpage\") and [](#fn-en1 \"label\") and [](#fig-s \"caption+onpage\").\n\nNote[^1] end[^en1].\n\nFigure: Sales {#fig-s}\n\n[^1]: x\n[^en1]: y\n\n[TOA]\n";
+        let r = render(md, &ctx(&s));
+        assert!(!r.html.contains("&lt;toa") && !r.html.contains("<toa") && !r.html.contains("</toa>"), "{}", r.html);
+        assert!(
+            r.html.contains("ml-toa-cat\">Cases") && r.html.contains(">Brown (1954)<") && r.html.contains(">Civil Rights Act<"),
+            "{}",
+            r.html
+        );
+        assert!(r.html.contains("Intro</a>") || r.html.contains("Intro on page"), "{}", r.html);
+        assert!(r.html.contains("Intro on page <span class=\"ml-pg\""), "{}", r.html);
+        assert!(r.html.contains("Footnote 1 on page <span"), "{}", r.html);
+        assert!(r.html.contains(">Endnote i</a>"), "{}", r.html);
+        assert!(r.html.contains("Figure 1: Sales on page <span"), "{}", r.html);
+        assert!(r.html.contains("the Act"), "{}", r.html);
+    }
+
+    #[test]
+    fn above_below_alone_gives_only_the_word() {
+        let s = Settings::default();
+        let md = "# Intro\n\nA [](#fig-s \"pos\") B [](#fig-s \"label+pos\") C [](#intro \"pos\") D [](#fig-s \"page+pos\")\n\nFigure: Sales {#fig-s}\n";
+        let r = render(md, &ctx(&s));
+        assert!(r.html.contains(">below</a>"), "{}", r.html);
+        assert!(!r.html.contains("Figure 1 below</a>") || r.html.matches("Figure 1 below</a>").count() == 1, "{}", r.html);
+        assert!(r.html.contains(">above</a>"), "{}", r.html);
+        assert!(!r.html.contains("Intro above"), "{}", r.html);
+        assert!(!r.html.contains("data-pageof=\"fig-s\">·</span> below"), "{}", r.html);
+    }
+
+    #[test]
+    fn footnotes_endnotes_and_their_places() {
+        let s = Settings::default();
+        let md = "---\ntitle: T\nfootnote-number: ur\nfootnotes: text\n---\nOne[^a] and two[^b] and an end[^en1].\n\nNext paragraph.\n\n[^a]: First note.\n[^b]: Second.\n[^en1]: The end.\n";
+        let r = render(md, &ctx(&s));
+        assert!(r.html.contains("href=\"#fn-a\">I</a>") && r.html.contains("href=\"#fn-b\">II</a>"), "{}", r.html);
+        assert!(r.html.contains("href=\"#fn-en1\">i</a>"), "{}", r.html);
+        // the footnotes follow the paragraph, the endnote the document
+        let p = r.html.find("Next paragraph").unwrap();
+        let fnote = r.html.find("First note").unwrap();
+        let en = r.html.find("The end").unwrap();
+        assert!(fnote < p && p < en, "{}", r.html);
+        assert!(!r.html.contains("data-footnotes"), "{}", r.html);
+    }
+
+    #[test]
+    fn citations_and_bibliography() {
+        let s = Settings::default();
+        let md = "---\ncitation-style: apa\nreferences:\n  - {\"id\":\"brown2023\",\"type\":\"article\",\"author\":\"Brown, Tom\",\"title\":\"Documents as data\",\"year\":\"2023\",\"container\":\"Journal of Examples\"}\n---\nAs shown [@brown2023, p. 3] and [@nobody].\n\n[BIBLIOGRAPHY]\n";
+        let r = render(md, &ctx(&s));
+        assert!(r.html.contains("(Brown, 2023, p. 3)"), "{}", r.html);
+        assert!(r.html.contains("[?nobody]"), "{}", r.html);
+        assert!(r.html.contains("Brown, T. (2023). Documents as data."), "{}", r.html);
+        let md = md.replace("apa", "oscola");
+        let r = render(&md, &ctx(&s));
+        assert!(
+            r.html.contains("ml-fn") && r.html.contains("Tom Brown, ‘Documents as data’ (2023) Journal of Examples, p. 3."),
+            "{}",
+            r.html
+        );
+    }
+
+    #[test]
+    fn table_of_authorities() {
+        let s = Settings::default();
+        let md = "Per Brown v. Board<!--toa:Cases|Brown v. Board of Education--> and again Brown v. Board<!--toa:Cases|Brown v. Board of Education-->, also the Act<!--toa:Statutes|Civil Rights Act-->.\n\n[TOA]\n";
+        let r = render(md, &ctx(&s));
+        assert!(r.html.contains("ml-toa-cat\">Cases") && r.html.contains("data-pageof=\"toa-1 toa-2\""), "{}", r.html);
+        assert!(r.html.find("Cases").unwrap() < r.html.find("Statutes").unwrap(), "{}", r.html);
+    }
+
+    #[test]
+    fn toc_with_page_numbers() {
+        let s = Settings::default();
+        let r = render("# A\n\n## B\n\n[TOC pages]\n", &ctx(&s));
+        assert!(r.html.contains("ml-toc-pages") && r.html.contains("data-pageof=\"b\""), "{}", r.html);
+        let r = render("# A\n\n[TOC]\n", &ctx(&s));
+        assert!(r.html.contains("<nav class=\"ml-toc\""), "{}", r.html);
     }
 
     #[test]

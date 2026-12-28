@@ -783,6 +783,21 @@
     }
     return out;
   };
+  /** The bibliography sources of the front matter (references: with one JSON object per line). */
+  E.sources = () => {
+    const m = FM_RE.exec(E.get());
+    const out = [];
+    if (!m) return out;
+    let inside = false;
+    for (const l of m[1].split(/\r?\n/)) {
+      if (!/^\s/.test(l)) { inside = /^references\s*:/.test(l); continue; }
+      if (!inside) continue;
+      const j = /^\s*-\s*(\{.*\})\s*$/.exec(l);
+      if (j) { try { out.push(JSON.parse(j[1])); } catch (e) { /* not a source */ } }
+    }
+    return out;
+  };
+  E.setSources = (list) => E.setFrontMatter({ references: list });
   /** Sets (or with null, removes) top-level front matter keys; creates the block if needed. */
   E.setFrontMatter = (pairs) => {
     const doc = E.get();
@@ -791,8 +806,14 @@
     let lines = m ? m[1].split(/\r?\n/) : [];
     for (const [k, v] of Object.entries(pairs)) {
       const i = lines.findIndex((l) => new RegExp('^' + k + '\\s*:').test(l));
-      if (v == null || v === '') { if (i >= 0) lines.splice(i, 1); }
-      else if (i >= 0) lines[i] = k + ': ' + quote(v);
+      // a list (references): the key, then one "  - {json}" line per item; its old lines go
+      let old = 1;
+      if (i >= 0) while (i + old < lines.length && /^\s+\S/.test(lines[i + old])) old++;
+      if (Array.isArray(v)) {
+        const block = v.length ? [k + ':', ...v.map((x) => '  - ' + JSON.stringify(x))] : [];
+        if (i >= 0) lines.splice(i, old, ...block); else lines.push(...block);
+      } else if (v == null || v === '') { if (i >= 0) lines.splice(i, old); }
+      else if (i >= 0) lines.splice(i, old, k + ': ' + quote(v));
       else lines.push(k + ': ' + quote(v));
     }
     const block = lines.length ? '---\n' + lines.join('\n') + '\n---\n' : '';

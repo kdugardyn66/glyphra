@@ -5,7 +5,7 @@
   const MD = window.MD = window.MD || {};
   const E = () => MD.editor;
   const h = (...a) => MD.h(...a);
-  MD.panes = {};
+  MD.panes = MD.panes || {};
 
   // ------------------------------------------------------------------ what the Navigation pane lists
   /** Lines of the document body that are not inside a fenced code block, with their numbers (1-based). */
@@ -79,6 +79,7 @@
     tools: { icon: 'ai-tools', label: 'AI Tools', pane: 'tools', host: true },
     find: { icon: 'find', label: 'Find & Replace', pane: 'find' },
     comments: { icon: 'comment', label: 'Comments', pane: 'comments' },
+    citations: { icon: 'cite', label: 'Citations', pane: 'citations' },
     nav: { pane: 'nav' },
   };
   const navLook = () => {
@@ -115,7 +116,7 @@
       });
       return b;
     };
-    bar.replaceChildren(...[native ? btn('chat') : null, native ? btn('tools') : null, native ? h('hr') : null, btn('comments'), h('hr'), btn('find'), btn('nav')].filter(Boolean));
+    bar.replaceChildren(...[native ? btn('chat') : null, native ? btn('tools') : null, native ? h('hr') : null, btn('comments'), h('hr'), btn('find'), btn('nav'), btn('citations')].filter(Boolean));
     MD.bar.refresh();
     if (native) MD.native('ai-tools-list');
     // the bar shows with the first document; the Navigation button follows the kind of file
@@ -125,6 +126,7 @@
     if (MD.bar) MD.bar.refresh();
     const p = MD.pane();
     if (p === 'comments') MD.panes.comments.render();
+    if (p === 'citations') MD.panes.citations.render();
     if (p === 'nav') MD.refreshNav && MD.refreshNav();
     if (p === 'tools') MD.panes.tools.render();
   };

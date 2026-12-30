@@ -19,6 +19,10 @@
     const c = commands.get(id);
     if (!c) { console.warn('unknown command', id); return; }
     if (c.enabled && !c.enabled()) return;
+    if (c.editing && MD.mode !== 'editing') {
+      MD.toast(MD.mode === 'viewing' ? 'Viewing: the document cannot be changed. Switch to Editing.' : 'Reviewing: the text is locked, only comments can be added. Switch to Editing.');
+      return;
+    }
     if (c.editing) {
       if (MD.backstageOpen && MD.backstageOpen()) MD.closeBackstage();
       if (MD.view && MD.view() === 'read') MD.setView('split');
@@ -147,18 +151,8 @@
     { name: 'Limit', icon: 'eq-limit', tex: '\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1' },
     { name: 'Chemical equation', icon: 'eq-chemical', tex: '\\ce{2H2 + O2 -> 2H2O}' },
   ];
-  MD.slideLayouts = {
-    title: { name: 'Title slide', icon: 'slide-title', cls: 'title', body: '# ' + S + 'Presentation title' + S + '\n\nSubtitle or tagline\n\n**' + '{{author}}' + '** · ' + '{{date}}' },
-    content: { name: 'Title and content', icon: 'slide-layout', cls: '', body: '## ' + S + 'Slide title' + S + '\n\n- First point\n- Second point\n- Third point' },
-    section: { name: 'Section header', icon: 'slide-section', cls: 'section', body: '# ' + S + 'Section title' + S + '\n\nWhat this part is about' },
-    two: { name: 'Two content', icon: 'slide-two', cls: 'two-col', body: '## ' + S + 'Comparison' + S + '\n\n<div class="cols">\n<div>\n\n### Before\n\n- Point\n- Point\n\n</div>\n<div>\n\n### After\n\n- Point\n- Point\n\n</div>\n</div>' },
-    agenda: { name: 'Agenda', icon: 'slide-agenda', cls: 'agenda', body: '## ' + S + 'Agenda' + S + '\n\n1. Where we are\n2. What we learned\n3. What comes next\n4. Questions' },
-    quote: { name: 'Quote', icon: 'slide-quote', cls: 'quote', body: '> ' + S + 'A sentence worth remembering.' + S + '\n>\n> — Someone wise' },
-    stat: { name: 'Big number', icon: 'slide-number', cls: 'stat', body: '# ' + S + '87%' + S + '\n\nof readers finish a one-page summary' },
-    image: { name: 'Picture with caption', icon: 'slide-image', cls: 'image', body: '## ' + S + 'Title' + S + '\n\n![A description of the picture](images/picture.jpg "Caption")' },
-    end: { name: 'Closing', icon: 'slide-end', cls: 'end', body: '# ' + S + 'Thank you' + S + '\n\nQuestions? · name@example.com' },
-    blank: { name: 'Blank', icon: 'slide-layout', cls: 'blank', body: S + S },
-  };
+  // the slide types (MD.slideLayouts) are in slide-types.js, loaded after this file
+  MD.slideLayouts = MD.slideLayouts || {};
   MD.themes = [
     { id: 'office', name: 'Office', kind: 'document', colors: ['#1f3864', '#2e74b5', '#f2f2f2'], font: 'Source Sans 3' },
     { id: 'report', name: 'Report', kind: 'document', colors: ['#14324a', '#c0392b', '#f5f1e8'], font: 'Source Serif 4' },
@@ -274,9 +268,18 @@
   const PARA_STYLES = { title: { 'font-size': '36px', 'font-weight': '700', 'line-height': '1.15' }, subtitle: { 'font-size': '24px', color: '#6b7280' } };
   const CLEAR_PARA = { 'font-size': null, 'font-weight': null, 'line-height': null, color: null };
   const paraStyle = () => { const fs = styleNow().get('font-size'); return fs === '36px' ? 'title' : fs === '24px' && styleNow().get('color') === '#6b7280' ? 'subtitle' : null; };
-  const setPara = (name) => () => { if (paraStyle() === name) E.applyStyle(CLEAR_PARA, { block: true }); else E.applyStyle({ ...CLEAR_PARA, ...PARA_STYLES[name] }, { block: true }); };
-  C('format.title', { ...ed, label: 'Title', icon: 'heading', keywords: 'style document title big', run: setPara('title'), checked: () => paraStyle() === 'title' });
-  C('format.subtitle', { ...ed, label: 'Subtitle', icon: 'heading', keywords: 'style document subtitle', run: setPara('subtitle'), checked: () => paraStyle() === 'subtitle' });
+  // Title and Subtitle are blocks of their own (<div class="ml-title">): the theme and the style set decide how they look.
+  // Documents with the older look (a font size on a block) are still recognised and are changed over.
+  const classOf = { title: 'ml-title', subtitle: 'ml-subtitle' };
+  const setPara = (name) => () => {
+    const old = paraStyle();
+    if (old) E.applyStyle(CLEAR_PARA, { block: true });
+    if (old === name) return;
+    E.setBlockClass(classOf[name]);
+  };
+  const isPara = (name) => E.blockClass() === classOf[name] || paraStyle() === name;
+  C('format.title', { ...ed, label: 'Title', icon: 'heading', keywords: 'style document title big cover', run: setPara('title'), checked: () => isPara('title') });
+  C('format.subtitle', { ...ed, label: 'Subtitle', icon: 'heading', keywords: 'style document subtitle cover', run: setPara('subtitle'), checked: () => isPara('subtitle') });
 
   // Change case, badges, alignment, shading, lists (Home › Font and Paragraph)
   C('format.case', { ...ed, label: 'Change case', icon: 'text-case', keywords: 'uppercase lowercase capitalize sentence toggle', run: (a) => { if (!E.changeCase((a && a.mode) || 'upper')) MD.toast('Select some text first'); } });
@@ -513,7 +516,7 @@
   C('format.sub', { ...ed, label: 'Subscript', icon: 'subscript', key: 'Mod+=', run: () => E.toggleWrap('<sub>', '</sub>', '2'), checked: () => E.inTag && E.inTag('sub') });
   C('format.sup', { ...ed, label: 'Superscript', icon: 'superscript', key: 'Mod+Shift+=', run: () => E.toggleWrap('<sup>', '</sup>', '2'), checked: () => E.inTag && E.inTag('sup') });
   C('format.clear', { ...ed, label: 'Clear formatting', icon: 'clear', key: 'Mod+Space', run: () => E.clearFormatting() });
-  C('format.normal', { ...ed, label: 'Normal', icon: 'pilcrow', key: 'Mod+Alt+0', run: () => { if (paraStyle()) E.applyStyle(CLEAR_PARA, { block: true }); else E.setHeading(0); }, checked: () => E.currentHeading() === 0 && !paraStyle() });
+  C('format.normal', { ...ed, label: 'Normal', icon: 'pilcrow', key: 'Mod+Alt+0', run: () => { if (paraStyle()) E.applyStyle(CLEAR_PARA, { block: true }); else if (E.blockClass()) E.setBlockClass(null); else E.setHeading(0); }, checked: () => E.currentHeading() === 0 && !paraStyle() && !E.blockClass() });
   for (let i = 1; i <= 6; i++) C('format.h' + i, { ...ed, label: 'Heading ' + i, icon: 'heading', key: i <= 4 ? 'Mod+Alt+' + i : null, keywords: 'title style', run: () => E.setHeading(i), checked: () => E.currentHeading() === i });
   C('format.bullets', { ...ed, label: 'Bullets', icon: 'list-bullet', key: 'Mod+Shift+8', keywords: 'list unordered', run: () => E.toggleLines('bullet'), checked: () => fmt.has('bullet') });
   C('format.checklist', { ...ed, label: 'Checklist', icon: 'list-check', key: 'Mod+Shift+9', keywords: 'task todo', run: () => E.toggleLines('task'), checked: () => fmt.has('task') });
@@ -593,10 +596,26 @@
   C('insert.pagebreak', { ...ed, label: 'Page break', icon: 'page-break', key: 'Mod+Enter', keywords: 'new page', run: () => {
     if (MD.isDeck()) MD.run('slides.new'); else E.insertBlock('<!-- pagebreak -->');
   } });
+  /** A section break: the next page starts a new section; start= restarts the page numbering, format= changes its look. */
+  C('insert.sectionbreak', { ...ed, label: 'Section break', icon: 'page-break', keywords: 'section break next page numbering restart roman', run: async (a) => {
+    if (MD.isDeck()) { MD.toast('Section breaks are for documents'); return; }
+    const h = MD.h;
+    let start = a && a.start, format = a && a.format;
+    if (a && a.ask) {
+      const num = h('input.md-input', { type: 'number', min: '1', placeholder: 'continue', style: { width: '90px' } });
+      const fmt = h('select.md-input', ...[['', 'Continue (as before)'], ['decimal', '1, 2, 3'], ['roman', 'i, ii, iii'], ['Roman', 'I, II, III'], ['alpha', 'a, b, c'], ['Alpha', 'A, B, C']].map(([v, t]) => h('option', { value: v }, t)));
+      const r = await MD.dialog({ title: 'Section break', width: 420, body: h('div', h('p.md-hint', 'The next page starts a new section. The page numbering can restart there and change its look.'),
+        h('label.md-field', h('span', 'Start page numbering at'), num), h('label.md-field', h('span', 'Number format'), fmt)),
+        buttons: [{ label: 'Cancel', value: null }, { label: 'Insert', primary: true, value: () => ({ n: parseInt(num.value, 10), f: fmt.value }) }] });
+      if (!r) return;
+      start = r.n > 0 ? r.n : null; format = r.f || null;
+    }
+    E.insertBlock('<!-- sectionbreak' + (start ? ' start=' + start : '') + (format ? ' format=' + format : '') + ' -->');
+  } });
   C('insert.cover', { ...ed, label: 'Cover page', icon: 'cover', keywords: 'title page front', run: () => {
     const fm = E.frontMatter();
-    const title = fm.title || 'Document title';
-    const block = '<div class="cover">\n\n# ' + S + title + S + '\n\n' + (fm.subtitle || 'Subtitle') + '\n\n**' + (fm.author || MD.app.author || 'Author') + '**  \n' + (fm.date || new Date().toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })) + '\n\n</div>\n\n<!-- pagebreak -->';
+    const title = fm.title || 'Untitled document';
+    const block = '<!-- sectionbreak:cover start=1 -->\n\n<div class="cover">\n\n<div class="ml-title">\n\n' + S + title + S + '\n\n</div>\n\n<div class="ml-subtitle">\n\n' + (fm.subtitle || 'Subtitle') + '\n\n</div>\n\n**' + (fm.author || MD.app.author || 'Author') + '**  \n' + (fm.date || new Date().toLocaleDateString([], { day: 'numeric', month: 'long', year: 'numeric' })) + '\n\n</div>\n\n<!-- pagebreak -->';
     E.view.dispatch({ selection: { anchor: bodyStart() } });
     E.insertBlock(block);
   } });
@@ -668,22 +687,127 @@
     E.setFrontMatter({ theme: id === 'office' && !MD.isDeck() && !E.frontMatter().theme ? 'office' : id });
     MD.toast('Theme: ' + (MD.themes.find((x) => x.id === id) || {}).name);
   }, checked: (a) => a && MD.currentTheme() === a.id });
-  // the document's fonts: mainfont, monofont and fontsize in the front matter (pandoc's names)
+  C('design.themes', { ...ed, label: 'Themes', icon: 'theme', keywords: 'theme look fonts colors', run: () => {} });
+  C('design.colors', { ...ed, label: 'Colors', icon: 'palette', keywords: 'color scheme palette accent', run: (a) => {
+    const id = a && a.id;
+    if (!id) return;
+    E.setFrontMatter({ colors: id === 'theme' ? null : id });
+    MD.toast('Colors: ' + (id === 'theme' ? 'the theme\'s' : (MD.colorSchemes.find((x) => x.id === id) || {}).name));
+  }, checked: (a) => a && (E.frontMatter().colors || 'theme') === a.id });
+  C('design.styles', { ...ed, label: 'Style set', icon: 'heading', keywords: 'title heading look style set', run: (a) => {
+    const id = a && a.id;
+    if (!id) return;
+    E.setFrontMatter({ styles: id === 'default' ? null : id });
+  }, checked: (a) => a && (E.frontMatter().styles || 'default') === a.id });
+  // ------------------------------------------------------------------ page setup
+  /** Paper sizes of the Size list (millimetres, portrait); `ledger` is an older name of tabloid. */
+  MD.PAPERS = {
+    a3: { mm: [297, 420], label: 'A3 (297 × 420 mm)' },
+    tabloid: { mm: [279.4, 431.8], label: 'Tabloid/Ledger (11.0 × 17.0 in)' },
+    legal: { mm: [215.9, 355.6], label: 'Legal (8.5 × 14.0 in)' },
+    a4: { mm: [210, 297], label: 'A4 (210 × 297 mm)' },
+    letter: { mm: [215.9, 279.4], label: 'Letter (8.5 × 11.0 in)' },
+    a5: { mm: [148, 210], label: 'A5 (148 × 210 mm)' },
+  };
+  MD.MARGINS = {
+    narrow: { mm: 12.7, label: 'Narrow (12.7 mm / 0.5 in)' },
+    normal: { mm: 25.4, label: 'Normal (25.4 mm / 1.0 in)' },
+    wide: { mm: 38.1, label: 'Wide (38.1 mm / 1.5 in)' },
+  };
+  MD.paperOf = (v) => { v = String(v || 'a4').toLowerCase(); if (v === 'ledger') v = 'tabloid'; return MD.PAPERS[v] ? v : 'a4'; };
+  MD.marginOf = (v) => (MD.MARGINS[String(v || 'normal').toLowerCase()] ? String(v || 'normal').toLowerCase() : 'normal');
+
+  // the document's fonts: mainfont, monofont, fontsize and monofontsize in the front matter
   const docFont = (key, label) => (a) => {
-    if (!(a && a.value !== undefined)) { MD.selectTab('design'); setTimeout(() => document.querySelector('[data-fontbox="' + { mainfont: 'docMain', monofont: 'docMono', fontsize: 'docSize' }[key] + '"]')?.focus(), 50); return; }
+    if (!(a && a.value !== undefined)) { MD.selectTab('design'); setTimeout(() => document.querySelector('[data-fontbox="' + { mainfont: 'docMain', monofont: 'docMono', fontsize: 'docSize', monofontsize: 'docMonoSize' }[key] + '"]')?.focus(), 50); return; }
     let v = String(a.value || '').trim();
-    if (key === 'fontsize' && /^\d+(\.\d+)?$/.test(v)) v += 'pt';
-    if (key === 'fontsize' && v && !/^\d+(\.\d+)?(pt|px)$/.test(v)) { MD.toast('Font size: a number such as 12 or 12pt'); return; }
+    const isSize = key === 'fontsize' || key === 'monofontsize';
+    if (isSize && /^\d+(\.\d+)?$/.test(v)) v += 'pt';
+    if (isSize && v && !/^\d+(\.\d+)?(pt|px)$/.test(v)) { MD.toast('Font size: a number such as 12 or 12pt'); return; }
     if (key === 'mainfont' && v) MD.rememberFont(v);
     E.setFrontMatter({ [key]: v || null });
     MD.toast(label + ': ' + (v || 'from the theme'));
   };
-  C('design.mainfont', { ...ed, label: 'Document font', icon: 'font', keywords: 'mainfont body font typeface whole document', run: docFont('mainfont', 'Document font') });
-  C('design.monofont', { ...ed, label: 'Document code font', icon: 'code', keywords: 'monofont monospace code font fixed width', run: docFont('monofont', 'Code font') });
-  C('design.fontsize', { ...ed, label: 'Document font size', icon: 'font-size', keywords: 'fontsize text size points', run: docFont('fontsize', 'Font size') });
-  C('design.paper', { ...ed, label: 'Paper size', icon: 'page-size', keywords: 'a4 letter page size print', run: (a) => E.setFrontMatter({ paper: a && a.id !== 'a4' ? a.id : null }) });
-  C('design.orientation', { ...ed, label: 'Orientation', icon: 'orientation', keywords: 'portrait landscape print', run: (a) => E.setFrontMatter({ orientation: a && a.id === 'landscape' ? 'landscape' : null }) });
+  C('design.mainfont', { ...ed, label: 'Body font', icon: 'font', keywords: 'mainfont body font typeface whole document', run: docFont('mainfont', 'Document font') });
+  C('design.monofont', { ...ed, label: 'Code font', icon: 'code', keywords: 'monofont monospace code font fixed width', run: docFont('monofont', 'Code font') });
+  C('design.fontsize', { ...ed, label: 'Body font size', icon: 'font-size', keywords: 'fontsize text size points', run: docFont('fontsize', 'Body size') });
+  C('design.monosize', { ...ed, label: 'Code font size', icon: 'font-size', keywords: 'monofontsize code size points', run: docFont('monofontsize', 'Code size') });
+  C('design.paper', { ...ed, label: 'Paper size', icon: 'page-size', keywords: 'a4 letter page size print', run: (a) => E.setFrontMatter({ paper: a && a.id && a.id !== 'a4' ? a.id : null }) });
+  // the six named parts of a document (the ids are those of `<!-- section:id -->`)
+  MD.SECTIONS = [['cover', 'Cover'], ['toc', 'Table of Content'], ['body', 'Main Body'], ['appendix', 'Appendix'], ['bibliography', 'Bibliography'], ['index', 'Index']];
+  const PAGE_RE = /^<!--\s*page\s+([^>]*?)\s*-->$/i;
+  const parsePage = (t) => { const m = PAGE_RE.exec(t.trim()); const o = {}; if (m) for (const w of m[1].split(/\s+/)) { const [k, v] = w.split('='); if (k && v) o[k.toLowerCase()] = v.replace(/^["']|["']$/g, ''); } return o; };
+  /** The line of the marker that stands on the page of the cursor (the block with the cursor, or the page marker above it), or null. */
+  function pageMarker() {
+    const st = E.view.state, doc = st.doc;
+    let ln = doc.lineAt(st.selection.main.head);
+    while (ln.number > 1 && doc.line(ln.number - 1).text.trim() !== '') ln = doc.line(ln.number - 1);
+    if (PAGE_RE.test(ln.text.trim())) return { line: ln, start: ln, set: parsePage(ln.text) };
+    let k = ln.number - 1;
+    while (k >= 1 && doc.line(k).text.trim() === '') k--;
+    if (k >= 1 && PAGE_RE.test(doc.line(k).text.trim())) return { line: doc.line(k), start: ln, set: parsePage(doc.line(k).text) };
+    return { line: null, start: ln, set: {} };
+  }
+  /** What the page with the cursor says about itself: { color, orientation }. */
+  E.pageSetup = () => { try { const m = pageMarker(); return { color: m.set.color || '', orientation: m.set.orientation || '' }; } catch (e) { return {}; } };
+  /** Sets (or, with null, removes) the colour or the orientation of the page with the cursor. */
+  function setPage(patch) {
+    const m = pageMarker();
+    const set = { ...m.set, ...patch };
+    const parts = ['color', 'orientation'].filter((k) => set[k]).map((k) => k + '=' + set[k]);
+    const text = parts.length ? '<!-- page ' + parts.join(' ') + ' -->' : null;
+    if (m.line) {
+      if (text) E.view.dispatch({ changes: { from: m.line.from, to: m.line.to, insert: text } });
+      else E.view.dispatch({ changes: { from: m.line.from, to: Math.min(E.view.state.doc.length, m.line.to + 1) } });
+    } else if (text) E.view.dispatch({ changes: { from: m.start.from, insert: text + '\n\n' } });
+  }
+  C('design.orientation', { ...ed, label: 'Orientation', icon: 'orientation', keywords: 'portrait landscape print page section', run: (a) => {
+    const v = a && a.id === 'landscape' ? 'landscape' : 'portrait';
+    const scope = (a && a.scope) || 'document';
+    if (scope === 'document') E.setFrontMatter({ orientation: v === 'landscape' ? 'landscape' : null });
+    else if (scope === 'page') setPage({ orientation: v });
+    else E.setFrontMatter({ [scope + '-orientation']: v });
+  } });
   C('design.margins', { ...ed, label: 'Margins', icon: 'margins', keywords: 'print page', run: (a) => E.setFrontMatter({ margins: a && a.id !== 'normal' ? a.id : null }) });
+  C('design.pageColorSetup', { ...ed, label: 'Page color (document / section)', icon: 'shading', keywords: 'page color background document section', run: (a) => MD.pageColorDialog(a && a.tab) });
+  C('design.orientationSetup', { ...ed, label: 'Orientation (document / section)', icon: 'orientation', keywords: 'orientation portrait landscape document section', run: (a) => MD.orientationDialog(a && a.tab) });
+  C('design.headerFooter', { ...ed, label: 'Header & Footer', icon: 'header-footer', keywords: 'header footer page number title author date field section', run: (a) => MD.headerFooterDialog(a && a.tab) });
+  C('design.pageColor', { ...ed, label: 'Page color', icon: 'shading', keywords: 'page background colour color fill', run: (a) => {
+    const c = a && a.color;
+    const scope = (a && a.scope) || 'document';
+    if (c === undefined) { if (a && a.scope && MD.pageColorPicker) MD.pageColorPicker(scope); return; }
+    if (c && c !== 'none') MD.setPref('pageColor', c);
+    const v = !c || c === 'none' ? null : c;
+    if (scope === 'document') E.setFrontMatter({ pagecolor: v });
+    else if (scope === 'page') setPage({ color: v });
+    else E.setFrontMatter({ [scope + '-pagecolor']: v });
+  } });
+  // Pages: a ready-made page with a heading and a place for the text; each starts on a new page
+  C('design.pages', { ...ed, label: 'Pages', icon: 'cover', keywords: 'cover copyright contents main body appendix bibliography index', run: () => {} });
+  C('design.page', { ...ed, label: 'Insert page', icon: 'cover', keywords: 'cover copyright contents main body appendix bibliography index', run: (a) => {
+    const id = a && a.id;
+    if (id === 'cover') { MD.run('insert.cover'); return; }
+    const sec = { toc: '<!-- section: ToC start=1 -->', body: '<!-- section:body start=1 -->', appendix: '<!-- section:appendix -->', bibliography: '<!-- section:bibliography -->', index: '<!-- section:index -->' };
+    const text = {
+      toc: 'Table of Contents\n\n[TOC]\n',
+      body: '# ' + S + 'Introduction' + S + '\n\nStart of the main text.\n\n',
+      appendix: '# ' + S + 'Appendix' + S + '\n\n## Appendix A\n\nSupporting material.\n',
+      bibliography: '# Bibliography\n\n[BIBLIOGRAPHY]\n',
+      index: '# Index\n\n_Index entries go here._\n',
+    };
+    const atEnd = id === 'appendix' || id === 'bibliography' || id === 'index';
+    if (!sec[id]) return;
+    // two page breaks in a row are two page breaks: no second break when the text before already ends with one
+    const before = atEnd ? E.get() : E.get().slice(0, E.view.state.selection.main.from);
+    const ends = (() => {
+      const lines = before.split('\n').map((l) => l.trim()).filter((l) => l && !/^<!--\s*section(\s*-?\s*break)?\s*:?[^>]*-->$/i.test(l));
+      return /^<!--\s*(pagebreak|page-break|page break|newpage)\s*-->$/i.test(lines[lines.length - 1] || '');
+    })();
+    const p = [sec[id] + '\n\n' + (ends ? '' : '<!-- pagebreak -->\n\n') + text[id], atEnd];
+    // appendix, bibliography and index go at the end of the document, the others where the cursor is
+    if (p[1]) { E.view.dispatch({ selection: { anchor: E.view.state.doc.length } }); E.insert('\n\n' + p[0].replace(/\n+$/, '\n')); }
+    else E.insertBlock(p[0].replace(/\n+$/, ''));
+  } });
   C('design.watermark', { ...ed, label: 'Watermark…', icon: 'watermark', keywords: 'draft confidential', run: async (a) => {
     let v = a && a.text;
     if (v === undefined) v = await MD.prompt('Watermark', 'Text shown diagonally behind every page (empty = none)', E.frontMatter().watermark || 'DRAFT');
@@ -695,7 +819,8 @@
   function isOn(v) { return v === true || v === 'true' || v === 'yes'; }
 
   // ================================================================== slides
-  C('slides.new', { ...ed, label: 'New slide', icon: 'slide-new', key: 'Mod+M', keywords: 'add page', run: (a) => { E.newSlide(a && a.layout || 'content'); fillAuthor(); } });
+  C('slides.new', { ...ed, label: 'New slide', icon: 'slide-new', key: 'Mod+M', keywords: 'add page', run: (a) => { E.newSlide(a && a.layout || 'blank'); fillAuthor(); } });
+  C('slides.saveType', { ...ed, label: 'Save slide as slide type…', icon: 'slide-new', keywords: 'slide layout template my types', run: (a) => MD.slideTypes.saveCurrent(a && a.group) });
   function fillAuthor() {
     const doc = E.get();
     if (doc.includes('{{author}}') || doc.includes('{{date}}')) {
@@ -707,7 +832,7 @@
       E.view.dispatch({ changes, selection: v.selection.map(v.changes(changes)) });
     }
   }
-  C('slides.layout', { ...ed, label: 'Layout', icon: 'slide-layout', keywords: 'slide design', run: (a) => { if (a && a.layout !== undefined) E.setSlideClass(MD.slideLayouts[a.layout] ? MD.slideLayouts[a.layout].cls : a.layout); },
+  C('slides.layout', { ...ed, label: 'Layout', icon: 'slide-layout', keywords: 'slide design', run: (a) => { if (a && a.layout !== undefined) { const L = MD.slideLayouts[a.layout]; if (L) E.setSlideLayout(L.cls, L.attrs); else E.setSlideClass(a.layout); } },
     checked: (a) => { if (!a || !MD.isDeck()) return false; const L = MD.slideLayouts[a.layout]; return !!L && MD.currentSlideClass() === L.cls; } });
   C('slides.duplicate', { ...ed, label: 'Duplicate slide', icon: 'copy', run: () => E.duplicateSlide() });
   C('slides.delete', { ...ed, label: 'Delete slide', icon: 'trash', run: () => E.deleteSlide() });
@@ -721,8 +846,10 @@
     grid.addEventListener('click', (e) => { const b = e.target.closest('.md-swatch'); if (b) { MD.closeMenu(); E.setSlideAttr('data-background-color', b.dataset.c); } });
     MD.popup((a && a.anchor) || document.querySelector('[data-cmd="slides.background"]') || { x: innerWidth / 2, y: 120 }, h('div', h('div.md-menu-header', 'Slide background'), grid));
   } });
-  C('slides.present', { label: 'From beginning', icon: 'present', key: 'F5', keywords: 'slideshow presentation fullscreen play', run: () => MD.present(1) });
-  C('slides.presentCurrent', { label: 'From current slide', icon: 'present-current', key: 'Shift+F5', keywords: 'slideshow presentation', run: () => MD.present(E.currentSlide()) });
+  C('slides.present', { only: 'deck', label: 'From beginning', icon: 'present', key: 'F5', keywords: 'slideshow presentation fullscreen play', run: () => MD.present(1) });
+  /** The slide to start from: the one last clicked or put the cursor in. */
+  MD.currentSlideNumber = () => (MD.lastSlide && MD.lastSlide <= E.slideCount() ? MD.lastSlide : E.currentSlide());
+  C('slides.presentCurrent', { label: 'From current slide', icon: 'present-current', key: 'Shift+F5', keywords: 'slideshow presentation', run: () => MD.present(MD.currentSlideNumber()) });
   C('slides.fromHeadings', { ...ed, label: 'Convert to slides', icon: 'slides-grid', keywords: 'outline headings deck powerpoint', run: async () => {
     if (MD.isDeck()) { MD.toast('This document already has slides'); return; }
     const ok = await MD.confirm('Convert to slides', 'Start a new slide at every level-2 heading (##) and switch to a slide theme? You can undo this.', 'Convert');
@@ -757,6 +884,24 @@
   // ================================================================== view
   C('view.write', { label: 'Write', icon: 'view-write', keywords: 'editor only', run: () => MD.setView('write'), checked: () => MD.view() === 'write' });
   C('view.split', { label: 'Split', icon: 'view-split', keywords: 'editor preview side by side', run: () => MD.setView('split'), checked: () => MD.view() === 'split' });
+  C('view.page', { only: 'doc', label: 'Page view', icon: 'view-page', keywords: 'pages printed print layout under each other', run: () => MD.setView('page'), checked: () => MD.view() === 'page' });
+  C('view.booklet', { only: 'doc', label: 'Booklet view', icon: 'view-booklet', keywords: 'two pages book spread', run: () => MD.setView('booklet'), checked: () => MD.view() === 'booklet' });
+  C('view.slides', { only: 'deck', label: 'Slides view', icon: 'view-slides', keywords: 'presentation slides only', run: () => MD.setView('slides'), checked: () => MD.view() === 'slides' });
+  C('view.notes', { only: 'deck', label: 'Slides and notes view', icon: 'view-notes', keywords: 'presentation speaker notes', run: () => MD.setView('notes'), checked: () => MD.view() === 'notes' });
+  // Comments (a pane) and the three ways to work in a document: Editing, Reviewing (the text is locked, comments can be added), Viewing (read only)
+  C('view.comments', { label: 'Show / hide comments', icon: 'comment', keywords: 'comments review notes pane', run: () => MD.setPane(MD.pane() === 'comments' ? null : 'comments'), checked: () => MD.pane() === 'comments' });
+  MD.mode = 'editing';
+  MD.MODES = [['editing', 'Editing', 'pencil', 'Edit the document'], ['reviewing', 'Reviewing', 'spell', 'The text is locked, comments can be added'], ['viewing', 'Viewing', 'eye', 'Read only']];
+  MD.setMode = (m) => {
+    if (!MD.MODES.some((x) => x[0] === m)) return;
+    MD.mode = m;
+    E.setReadOnly(m !== 'editing');
+    if (m === 'viewing' && ['write', 'split'].includes(MD.view())) MD.setView('read');
+    if (m === 'reviewing' && MD.pane() !== 'comments') MD.setPane('comments');
+    MD.syncModeButton && MD.syncModeButton();
+    MD.refreshRibbon && MD.refreshRibbon();
+  };
+  for (const [id, label, icon, tip] of MD.MODES) C('mode.' + id, { label, icon, keywords: 'editing reviewing viewing mode read only', run: () => MD.setMode(id), checked: () => MD.mode === id, tip });
   C('view.read', { label: 'Read', icon: 'view-read', keywords: 'preview only reading mode', run: () => MD.setView('read'), checked: () => MD.view() === 'read' });
   C('view.nav', { label: 'Navigation pane', icon: 'nav-pane', key: 'Mod+\\', keywords: 'outline sidebar headings slides thumbnails', run: () => MD.setNav(!MD.navOpen()), checked: () => MD.navOpen() });
   C('view.lineNumbers', { label: 'Line numbers', icon: 'line-numbers', run: () => MD.setPref('lineNumbers', !MD.pref('lineNumbers')), checked: () => !!MD.pref('lineNumbers') });

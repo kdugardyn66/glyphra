@@ -1365,8 +1365,51 @@ pub fn render(text: &str, ctx: &Ctx) -> Rendered {
                     replace_with_html(node, format!("<div class=\"ml-page-break\"{sp}></div>\n"));
                     continue;
                 }
+                if let Some(ps) = page_setup(t) {
+                    let sp = sp_attr(ctx, node);
+                    let mut attrs = String::new();
+                    if let Some(c) = ps.color {
+                        attrs.push_str(&format!(" data-color=\"{}\"", escape_html(&c)));
+                    }
+                    if let Some(o) = ps.orientation {
+                        attrs.push_str(&format!(" data-orientation=\"{o}\""));
+                    }
+                    replace_with_html(node, format!("<div class=\"ml-page-setup\"{attrs}{sp}></div>\n"));
+                    continue;
+                }
+                if let Some(sb) = section_break(t) {
+                    let sp = sp_attr(ctx, node);
+                    let mut attrs = String::new();
+                    if let Some(n) = sb.start {
+                        attrs.push_str(&format!(" data-start=\"{n}\""));
+                    }
+                    if let Some(f) = sb.format {
+                        attrs.push_str(&format!(" data-format=\"{f}\""));
+                    }
+                    let class = match sb.name {
+                        Some(n) => {
+                            attrs.push_str(&format!(" data-name=\"{n}\""));
+                            "ml-section-break ml-section-named"
+                        }
+                        None => "ml-page-break ml-section-break",
+                    };
+                    replace_with_html(node, format!("<div class=\"{class}\"{attrs}{sp}></div>\n"));
+                    continue;
+                }
                 if let Some(attrs) = slide_marker(t) {
                     slides += 1;
+                    // a background picture is a path like any other picture
+                    let attrs: Vec<(String, String)> = attrs
+                        .into_iter()
+                        .map(|(k, v)| {
+                            if k == "bg" {
+                                let u = rewrite_url(ctx, &v);
+                                (k, u)
+                            } else {
+                                (k, v)
+                            }
+                        })
+                        .collect();
                     let sp = sp_attr(ctx, node);
                     let json = serde_json::Value::Object(attrs.into_iter().map(|(k, v)| (k, serde_json::Value::String(v))).collect());
                     replace_with_html(
@@ -1403,7 +1446,11 @@ pub fn render(text: &str, ctx: &Ctx) -> Rendered {
     let mut html = String::new();
     let _ = comrak::format_html(root, &opts, &mut html);
     if slides > 0 {
-        html = wrap_slides(&html);
+        let footer = meta.iter().find(|(k, _)| k == "footer").map(|(_, v)| v.clone());
+        html = wrap_slides(&html, footer.as_deref());
+    }
+    if slides == 0 {
+        html = format!("{}{html}", header_footer_defs(ctx, &meta, title.as_deref()));
     }
     if let Some(css) = document_font_css(&meta, slides > 0) {
         html = format!("<style class=\"ml-doc-fonts\">{css}</style>\n{html}");
@@ -1480,7 +1527,121 @@ pub fn document_font_css(meta: &[(String, String)], deck: bool) -> Option<String
     if let Some(size) = get("fontsize").and_then(clean_font_size).filter(|_| !deck) {
         css.push_str(&format!("{sel} {{ font-size: calc({size} * var(--zoom, 1)); }}\n"));
     }
+    if let Some(size) = get("monofontsize").and_then(clean_font_size) {
+        css.push_str(&format!("{sel} :is(code, pre, tt, kbd, samp) {{ font-size: calc({size} * var(--zoom, 1)); }}\n"));
+    }
+    if let Some(color) = get("pagecolor").and_then(clean_color).filter(|_| !deck) {
+        css.push_str(&format!(
+            "{sel} {{ background: {color}; --canvas: {color}; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}\n"
+        ));
+    }
     (!css.is_empty()).then_some(css)
+}
+
+/// The six places of the header and the footer (front matter keys), left to right.
+pub const HF_KEYS: [&str; 6] = ["header-left", "header-center", "header-right", "footer-left", "footer-center", "footer-right"];
+
+/// The header and footer texts of the front matter, rendered and put in a hidden block at the top of the
+/// page; the preview and the printed pages copy them onto every page. A text is Markdown with inline HTML
+/// (bold, fonts, pictures) and the fields `$title`, `$subtitle`, `$author`, `$document date`, `$page`,
+/// `$pages`, `$sectionpage` and `$sectionpages` (the page fields are filled in per page by the script).
+fn header_footer_defs(ctx: &Ctx, meta: &[(String, String)], title: Option<&str>) -> String {
+    let get = |k: &str| meta.iter().find(|(key, _)| key == k).map(|(_, v)| v.trim().to_string()).filter(|v| !v.is_empty());
+    let mut out = String::new();
+    // the texts of the whole document, then those of each named section (`cover-header-left`, `body-footer-center`, …);
+    // `<section>-hf: true` says that the section has its own header and footer, even an empty one
+    let mut keys: Vec<String> = HF_KEYS.iter().map(|k| k.to_string()).collect();
+    for sec in SECTIONS {
+        if get(&format!("{sec}-hf")).is_some_and(|v| matches!(v.to_ascii_lowercase().as_str(), "true" | "yes" | "on" | "1")) {
+            out.push_str(&format!("<div data-hf=\"{sec}-hf\">1</div>"));
+        }
+        keys.extend(HF_KEYS.iter().map(|k| format!("{sec}-{k}")));
+    }
+    for key in keys.iter().map(String::as_str) {
+        let Some(text) = get(key) else { continue };
+        // a section with its own header and footer has its own date format too
+        let date_key = match key.split_once('-') {
+            Some((sec, _)) if SECTIONS.contains(&sec) => format!("{sec}-date-format"),
+            _ => "date-format".to_string(),
+        };
+        let fields: [(&str, String); 8] = [
+            ("$sectionpages", "<span class=\"ml-f\" data-f=\"sectionpages\"></span>".into()),
+            ("$sectionpage", "<span class=\"ml-f\" data-f=\"sectionpage\"></span>".into()),
+            ("$pages", "<span class=\"ml-f\" data-f=\"pages\"></span>".into()),
+            ("$page", "<span class=\"ml-f\" data-f=\"page\"></span>".into()),
+            ("$subtitle", escape_html(&get("subtitle").unwrap_or_default())),
+            ("$title", escape_html(title.unwrap_or_default())),
+            ("$author", escape_html(&get("author").unwrap_or_default())),
+            (
+                "$document date",
+                match get("date") {
+                    Some(d) => escape_html(&d),
+                    // today, in the format chosen from the list of Insert › Date & time
+                    None => {
+                        match get(&date_key).and_then(|n| n.parse::<usize>().ok()).and_then(|n| crate::util::date_formats().get(n).cloned())
+                        {
+                            Some(t) => escape_html(&t),
+                            None => "<span class=\"ml-f\" data-f=\"today\"></span>".into(),
+                        }
+                    }
+                },
+            ),
+        ];
+        let mut text = text;
+        for (token, html) in &fields {
+            text = text.replace(token, html);
+        }
+        let mut inner = Ctx::new(ctx.settings, ctx.file.clone(), ctx.roots.clone());
+        inner.sourcepos = false;
+        inner.depth = ctx.depth + 1;
+        let html = render(&text, &inner).html;
+        let html = html.trim().trim_start_matches("<p>").trim_end_matches("</p>").trim().to_string();
+        out.push_str(&format!("<div data-hf=\"{key}\">{html}</div>"));
+    }
+    // settings that are not text: the lines of the header and the footer, the colour and the orientation of a section,
+    // the number formats of the page fields (written as they are, for the script)
+    let mut raw: Vec<String> = Vec::new();
+    for pre in std::iter::once("").chain(SECTIONS.iter().copied()) {
+        let p = if pre.is_empty() { String::new() } else { format!("{pre}-") };
+        for base in [
+            "header-line",
+            "header-line-width",
+            "header-line-color",
+            "footer-line",
+            "footer-line-width",
+            "footer-line-color",
+            "pagecolor",
+            "orientation",
+        ] {
+            // the colour and the orientation of the whole document are handled by the page itself
+            if pre.is_empty() && matches!(base, "pagecolor" | "orientation") {
+                continue;
+            }
+            raw.push(format!("{p}{base}"));
+        }
+    }
+    for pre in std::iter::once("").chain(SECTIONS.iter().copied()) {
+        let p = if pre.is_empty() { String::new() } else { format!("{pre}-") };
+        raw.extend(["page-format", "pages-format", "sectionpage-format", "sectionpages-format", "date-format"].map(|k| format!("{p}{k}")));
+    }
+    for key in raw {
+        if let Some(v) = get(&key) {
+            out.push_str(&format!("<div data-hf=\"{key}\">{}</div>", escape_html(&v)));
+        }
+    }
+    if out.is_empty() {
+        String::new()
+    } else {
+        format!("<div class=\"ml-hf-defs\" hidden>{out}</div>\n")
+    }
+}
+
+/// A colour of the front matter: `#rgb`, `#rrggbb` or a plain colour name (letters only).
+pub fn clean_color(v: &str) -> Option<String> {
+    let v = v.trim().trim_matches(|c| c == '"' || c == '\'');
+    let hex = v.strip_prefix('#').is_some_and(|h| matches!(h.len(), 3 | 6) && h.chars().all(|c| c.is_ascii_hexdigit()));
+    let name = !v.is_empty() && v.len() <= 24 && v.chars().all(|c| c.is_ascii_alphabetic());
+    (hex || name).then(|| v.to_string())
 }
 
 /// `<!-- pagebreak -->` / `<!-- page-break -->` / `<!-- newpage -->`: a page break when printing.
@@ -1489,13 +1650,125 @@ pub fn is_page_break(t: &str) -> bool {
     matches!(inner.trim().to_ascii_lowercase().as_str(), "pagebreak" | "page-break" | "page break" | "newpage")
 }
 
+/// A section break: the next page starts a new section. `start=N` / `restart` set the page number it starts with
+/// (`restart` = 1), `format=` the number format (`decimal`, `roman`, `Roman`, `alpha`, `Alpha`).
+#[derive(Debug, PartialEq, Eq)]
+pub struct SectionBreak {
+    pub start: Option<u32>,
+    pub format: Option<&'static str>,
+    /// A named section of a document (`cover`, `toc`, `body`, `appendix`, `bibliography`, `index`): it starts
+    /// where it is (the page break comes from its own `<!-- pagebreak -->`) and can have its own header and footer.
+    pub name: Option<&'static str>,
+}
+
+/// The sections of a document that have a name, in the order of a book.
+pub const SECTIONS: [&str; 6] = ["cover", "toc", "body", "appendix", "bibliography", "index"];
+
+fn section_name(v: &str) -> Option<&'static str> {
+    let v: String = v.trim().to_ascii_lowercase().chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    Some(match v.as_str() {
+        "cover" | "coverpage" => "cover",
+        "toc" | "tableofcontents" | "contents" | "tableofcontent" => "toc",
+        "body" | "main" | "mainbody" => "body",
+        "appendix" | "appendices" => "appendix",
+        "bibliography" | "references" => "bibliography",
+        "index" => "index",
+        _ => return None,
+    })
+}
+
+/// `<!-- sectionbreak -->`, `<!-- section-break start=1 format=roman -->`, `<!-- section break restart -->`, and the
+/// named sections `<!-- sectionbreak:cover start=1 -->`, `<!-- section: ToC start=1 -->`, `<!-- section:body -->`.
+pub fn section_break(t: &str) -> Option<SectionBreak> {
+    let inner = t.strip_prefix("<!--")?.strip_suffix("-->")?.trim();
+    let mut words = inner.split_whitespace().peekable();
+    let first = words.next()?;
+    let (head, glued) = match first.split_once(':') {
+        Some((h, rest)) => (h.to_ascii_lowercase(), Some(rest.to_string())),
+        None => (first.to_ascii_lowercase(), None),
+    };
+    let colon = glued.is_some();
+    let mut name = None;
+    let head = if head == "section" && !colon {
+        if !words.next()?.eq_ignore_ascii_case("break") {
+            return None;
+        }
+        "sectionbreak".to_string()
+    } else if head == "section" {
+        "sectionbreak".to_string()
+    } else {
+        head
+    };
+    if !matches!(head.as_str(), "sectionbreak" | "section-break") {
+        return None;
+    }
+    if let Some(rest) = glued {
+        // `section:body` has the name glued to the colon, `section: ToC` has it after a space
+        let word = if rest.is_empty() { words.next().map(str::to_string).unwrap_or_default() } else { rest };
+        name = section_name(&word);
+        if name.is_none() && word.contains('=') {
+            return None;
+        }
+    }
+    let mut out = SectionBreak { start: None, format: None, name };
+    for w in words {
+        let unq = |v: &str| v.trim_matches(|c| c == '"' || c == '\'').to_string();
+        let lw = w.to_ascii_lowercase();
+        if lw == "restart" {
+            out.start = Some(1);
+        } else if let Some(v) = lw.strip_prefix("start=") {
+            out.start = unq(v).parse::<u32>().ok().filter(|n| *n <= 100_000);
+        } else if let Some(v) = w.get(7..).filter(|_| lw.starts_with("format=")) {
+            // the case decides roman / Roman and alpha / Alpha
+            out.format = match unq(v).as_str() {
+                "roman" => Some("roman"),
+                "Roman" | "ROMAN" => Some("Roman"),
+                "alpha" => Some("alpha"),
+                "Alpha" | "ALPHA" => Some("Alpha"),
+                "decimal" | "arabic" | "1" => Some("decimal"),
+                _ => None,
+            };
+        }
+    }
+    Some(out)
+}
+
+/// `<!-- page color=#fff8e1 orientation=landscape -->`: the colour and the orientation of the page this stands on.
+#[derive(Debug, PartialEq, Eq)]
+pub struct PageSetup {
+    pub color: Option<String>,
+    pub orientation: Option<&'static str>,
+}
+
+pub fn page_setup(t: &str) -> Option<PageSetup> {
+    let inner = t.strip_prefix("<!--")?.strip_suffix("-->")?.trim();
+    let mut words = inner.split_whitespace();
+    if !words.next()?.eq_ignore_ascii_case("page") {
+        return None;
+    }
+    let mut out = PageSetup { color: None, orientation: None };
+    for w in words {
+        let lw = w.to_ascii_lowercase();
+        if let Some(v) = lw.strip_prefix("color=") {
+            out.color = clean_color(v.trim_matches(|c| c == '"' || c == '\''));
+        } else if let Some(v) = lw.strip_prefix("orientation=") {
+            out.orientation = match v.trim_matches(|c| c == '"' || c == '\'') {
+                "landscape" => Some("landscape"),
+                "portrait" => Some("portrait"),
+                _ => None,
+            };
+        }
+    }
+    Some(out)
+}
+
 const SLIDE_BREAK: &str = "<div class=\"ml-slide-break\"";
 
 /// Documents with `<!-- slide -->` markers: each slide in a frame (`.ml-slide`), its
 /// notes under it (`.ml-notes`). Notes are `<aside class="notes">…</aside>` blocks and
 /// everything from a paragraph starting with `Note:` / `Notes:` to the end of the slide.
 /// The content before the first marker is the first slide.
-pub fn wrap_slides(html: &str) -> String {
+pub fn wrap_slides(html: &str, footer: Option<&str>) -> String {
     // (marker attributes JSON, slide HTML)
     let mut parts: Vec<(String, String)> = Vec::new();
     let mut rest = html;
@@ -1516,8 +1789,10 @@ pub fn wrap_slides(html: &str) -> String {
 
     let mut out = String::new();
     let mut n = 0;
-    for (attrs, body) in parts {
-        if body.trim().is_empty() {
+    for (i, (attrs, body)) in parts.into_iter().enumerate() {
+        // text before the first marker is a slide only when there is some; a marker always makes a slide (a blank one too),
+        // so that the numbers agree with the editor's
+        if i == 0 && body.trim().is_empty() {
             continue;
         }
         n += 1;
@@ -1532,13 +1807,54 @@ pub fn wrap_slides(html: &str) -> String {
         if let Some(bg) = a.get("data-background-color").and_then(|c| c.as_str()) {
             style.push_str(&format!(" style=\"background:{}\"", escape_html(bg)));
         }
-        out.push_str(&format!("<div class=\"ml-slide-wrap\" data-slide-n=\"{n}\">\n<div class=\"{cls}\"{style}>\n{content}<span class=\"ml-slide-num\">{n}</span></div>\n"));
+        // a background picture (`bg`, `bg-side` left|right|full, `bg-size`, `bg-fit`, `bg-brightness`), no number (`paginate="false"`), a footer
+        let mut inner = String::new();
+        if let Some(bg) = a.get("bg").and_then(|c| c.as_str()).filter(|b| !b.trim().is_empty()) {
+            let side = match a.get("bg-side").and_then(|c| c.as_str()) {
+                Some("left") => "bg-left",
+                Some("right") => "bg-right",
+                _ => "bg-full",
+            };
+            cls.push_str(&format!(" has-bg {side}"));
+            let size = a.get("bg-size").and_then(|c| c.as_str()).filter(|v| valid_percent(v)).unwrap_or("40%");
+            let fit = if a.get("bg-fit").and_then(|c| c.as_str()) == Some("contain") { "contain" } else { "cover" };
+            let bright =
+                a.get("bg-brightness").and_then(|c| c.as_str()).and_then(|v| v.parse::<f32>().ok()).filter(|v| (0.0..=2.0).contains(v));
+            if style.is_empty() {
+                style = format!(" style=\"--bg-size:{size}\"");
+            } else {
+                style = style.replacen("style=\"", &format!("style=\"--bg-size:{size};"), 1);
+            }
+            let filter = bright.map(|b| format!("filter:brightness({b});")).unwrap_or_default();
+            // a picture that is not there leaves the gradient of the theme
+            inner.push_str(&format!(
+                "<div class=\"ml-slide-bg\" style=\"{filter}background-image:url(&quot;{}&quot;),linear-gradient(135deg,var(--s-accent),var(--sl-a2,var(--s-accent)));background-size:{fit},cover\"></div>",
+                escape_html(bg)
+            ));
+        }
+        if a.get("paginate").and_then(|c| c.as_str()) == Some("false") {
+            cls.push_str(" no-num");
+        }
+        let foot = match a.get("footer").and_then(|c| c.as_str()) {
+            Some(f) => f.to_string(),
+            None => footer.unwrap_or("").to_string(),
+        };
+        if !foot.trim().is_empty() {
+            inner.push_str(&format!("<span class=\"ml-slide-footer\">{}</span>", escape_html(&foot)));
+        }
+        out.push_str(&format!("<div class=\"ml-slide-wrap\" data-slide-n=\"{n}\">\n<div class=\"ml-slide-box\"><div class=\"{cls}\"{style}>\n{inner}{content}<span class=\"ml-slide-num\">{n}</span></div></div>\n"));
         if !notes.trim().is_empty() {
             out.push_str(&format!("<div class=\"ml-notes\"><div class=\"ml-notes-label\">Note:</div>\n{notes}</div>\n"));
         }
         out.push_str("</div>\n");
     }
     out
+}
+
+/// `42%`, `35.5%`: a size for a slide's side picture.
+fn valid_percent(v: &str) -> bool {
+    let Some(n) = v.strip_suffix('%') else { return false };
+    n.parse::<f32>().map(|x| x > 0.0 && x <= 90.0).unwrap_or(false)
 }
 
 /// Splits one slide's HTML into (slide content, notes HTML).
@@ -1682,6 +1998,136 @@ mod tests {
         assert!(r.html.contains(">Endnote i</a>"), "{}", r.html);
         assert!(r.html.contains("Figure 1: Sales on page <span"), "{}", r.html);
         assert!(r.html.contains("the Act"), "{}", r.html);
+    }
+
+    #[test]
+    fn code_size_and_page_color_in_the_front_matter() {
+        let s = Settings::default();
+        let r = render("---\nmonofontsize: 9pt\npagecolor: #FFF2CC\n---\n\nText `x`\n", &ctx(&s));
+        assert!(r.html.contains("font-size: calc(9pt * var(--zoom, 1))"), "{}", r.html);
+        assert!(r.html.contains("background: #FFF2CC"), "{}", r.html);
+        let bad = render("---\npagecolor: red; } body { x\n---\n\nText\n", &ctx(&s));
+        assert!(!bad.html.contains("background: red"), "{}", bad.html);
+    }
+
+    #[test]
+    fn exported_page_carries_theme_colors_and_style_classes() {
+        let s = Settings::default();
+        let r = render("---\ntheme: berlin\ncolors: col-blue\nstyles: lines\n---\n\n# T\n", &ctx(&s));
+        let page = crate::standalone_html(&r);
+        assert!(page.contains("markdown-body theme-berlin pal-col-blue style-lines"), "{page}");
+        let css = crate::document_css();
+        for id in ["berlin", "woodtype", "office2013"] {
+            assert!(css.contains(&format!(".markdown-body.theme-{id} {{")), "theme {id}");
+        }
+        assert!(css.contains(".markdown-body.pal-col-blue {") && css.contains(".markdown-body.style-lines h1"));
+    }
+
+    #[test]
+    fn section_breaks_carry_the_numbering() {
+        assert_eq!(section_break("<!-- sectionbreak -->"), Some(SectionBreak { start: None, format: None, name: None }));
+        assert_eq!(section_break("<!-- section break restart -->"), Some(SectionBreak { start: Some(1), format: None, name: None }));
+        assert_eq!(
+            section_break("<!-- section-break start=5 format=Roman -->"),
+            Some(SectionBreak { start: Some(5), format: Some("Roman"), name: None })
+        );
+        assert_eq!(section_break("<!-- pagebreak -->"), None);
+        assert_eq!(
+            section_break("<!-- sectionbreak:cover start=1 -->"),
+            Some(SectionBreak { start: Some(1), format: None, name: Some("cover") })
+        );
+        assert_eq!(section_break("<!-- section: ToC start=1 -->"), Some(SectionBreak { start: Some(1), format: None, name: Some("toc") }));
+        assert_eq!(section_break("<!-- section:body start=1 -->").unwrap().name, Some("body"));
+        assert_eq!(section_break("<!-- section:appendix -->"), Some(SectionBreak { start: None, format: None, name: Some("appendix") }));
+        assert_eq!(section_break("<!-- section:bibliography -->").unwrap().name, Some("bibliography"));
+        assert_eq!(section_break("<!-- section:index -->").unwrap().name, Some("index"));
+        let st = Settings::default();
+        let r = render("# A\n\n<!-- section: ToC start=1 -->\n\n<!-- pagebreak -->\n\n# B\n", &ctx(&st));
+        assert!(r.html.contains("ml-section-break ml-section-named\" data-start=\"1\" data-name=\"toc\""), "{}", r.html);
+        let st = Settings::default();
+        let r = render("# A\n\n<!-- sectionbreak start=3 format=roman -->\n\n# B\n", &ctx(&st));
+        assert!(r.html.contains("ml-section-break\" data-start=\"3\" data-format=\"roman\""), "{}", r.html);
+    }
+
+    #[test]
+    fn sections_have_their_own_header_and_footer_texts_with_line_breaks() {
+        let s = Settings::default();
+        let md =
+            "---\nheader-left: All\ncover-hf: true\ncover-footer-center: Line one<br>Line two\nbody-header-left: Body\n---\n\n# Intro\n";
+        let r = render(md, &ctx(&s));
+        assert!(r.html.contains("<div data-hf=\"cover-hf\">1</div>"), "{}", r.html);
+        assert!(r.html.contains("<div data-hf=\"cover-footer-center\">Line one<br>Line two</div>"), "{}", r.html);
+        assert!(r.html.contains("data-hf=\"body-header-left\"") && !r.html.contains("data-hf=\"body-hf\""), "{}", r.html);
+    }
+
+    #[test]
+    fn header_and_footer_texts_are_rendered_with_their_fields() {
+        let s = Settings::default();
+        let md = "---\ntitle: My Report\nauthor: Kris\nheader-left: <b>$title</b> by $author\nfooter-right: Page $page of $pages, section $sectionpage/$sectionpages\nfooter-center: <span style='font-size:9pt'>$document date</span> $1 and $2\n---\n\n# Intro\n";
+        let r = render(md, &ctx(&s));
+        assert!(r.html.contains("<div data-hf=\"header-left\"><b>My Report</b> by Kris</div>"), "{}", r.html);
+        assert!(r.html.contains("Page <span class=\"ml-f\" data-f=\"page\"></span> of <span class=\"ml-f\" data-f=\"pages\"></span>, section <span class=\"ml-f\" data-f=\"sectionpage\"></span>/"), "{}", r.html);
+        assert!(r.html.contains("data-f=\"today\"") && r.html.contains("font-size:9pt"), "{}", r.html);
+        // not shown in the page itself
+        assert!(r.html.contains("class=\"ml-hf-defs\" hidden"), "{}", r.html);
+        let none = render("# Intro\n", &ctx(&s));
+        assert!(!none.html.contains("ml-hf-defs"));
+    }
+
+    #[test]
+    fn front_matter_styles_do_not_make_a_slide() {
+        let s = Settings::default();
+        let md = "---\ntitle: T\nmainfont: Montserrat\nfooter: Foot\ntheme: corporate\n---\n\n<!-- slide class=\"sl-cover\" -->\n\n# One\n\n<!-- slide -->\n\n## Two\n";
+        let r = render(md, &ctx(&s));
+        assert_eq!(r.html.matches("class=\"ml-slide-wrap\"").count(), 2, "{}", r.html);
+        assert_eq!(r.slides, 2);
+    }
+
+    #[test]
+    fn an_empty_slide_is_a_slide() {
+        let md = "<!-- slide class=\"sl-list\" -->\n\n## A\n\n<!-- slide class=\"blank\" -->\n\n<!-- slide class=\"sl-list\" -->\n\n## C\n";
+        let s = Settings::default();
+        let r = render(md, &ctx(&s));
+        assert_eq!(r.html.matches("class=\"ml-slide-wrap\"").count(), 3, "{}", r.html);
+    }
+
+    #[test]
+    fn slide_attributes_make_background_number_and_footer() {
+        let s = Settings::default();
+        let md = "---\nfooter: Deck footer\n---\n\n<!-- slide class=\"cover\" bg=\"data:image/svg+xml;base64,AAAA\" bg-side=\"right\" bg-size=\"42%\" paginate=\"false\" footer=\"\" -->\n\n# One\n\n<!-- slide class=\"x\" bg=\"pic.png\" bg-brightness=\"0.75\" bg-size=\"999%\" -->\n\n## Two\n";
+        let r = render(md, &ctx(&s));
+        assert!(r.html.contains("class=\"ml-slide cover has-bg bg-right no-num\" style=\"--bg-size:42%\""), "{}", r.html);
+        assert!(r.html.contains("url(&quot;data:image/svg+xml;base64,AAAA&quot;)"), "{}", r.html);
+        // the first slide switched the footer off, the second one gets the deck's
+        assert_eq!(r.html.matches("ml-slide-footer").count(), 1, "{}", r.html);
+        assert!(r.html.contains(">Deck footer<"), "{}", r.html);
+        // a size out of range falls back, a relative picture is served by the preview
+        assert!(
+            r.html.contains("has-bg bg-full")
+                && r.html.contains("--bg-size:40%")
+                && r.html.contains("/fs/")
+                && r.html.contains("filter:brightness(0.75)"),
+            "{}",
+            r.html
+        );
+    }
+
+    #[test]
+    fn page_markers_and_settings_reach_the_page() {
+        let s = Settings::default();
+        let md = "---\nheader-left: Left\nheader-line: dashed\nfooter-line-color: \"#ff0000\"\ncover-pagecolor: \"#fff2cc\"\ncover-orientation: landscape\npage-format: ur|Page {n}\ndate-format: 0\n---\n\n<!-- page color=#e2efda orientation=landscape -->\n\n# Intro\n";
+        let r = render(md, &ctx(&s));
+        assert!(r.html.contains("<div class=\"ml-page-setup\" data-color=\"#e2efda\" data-orientation=\"landscape\""), "{}", r.html);
+        assert!(r.html.contains("data-hf=\"header-line\">dashed<"), "{}", r.html);
+        assert!(r.html.contains("data-hf=\"footer-line-color\">#ff0000<"), "{}", r.html);
+        assert!(
+            r.html.contains("data-hf=\"cover-pagecolor\">#fff2cc<") && r.html.contains("data-hf=\"cover-orientation\">landscape<"),
+            "{}",
+            r.html
+        );
+        assert!(r.html.contains("data-hf=\"page-format\">ur|Page {n}<"), "{}", r.html);
+        assert_eq!(page_setup("<!-- page orientation=sideways -->"), Some(PageSetup { color: None, orientation: None }));
+        assert_eq!(page_setup("<!-- pagebreak -->"), None);
     }
 
     #[test]

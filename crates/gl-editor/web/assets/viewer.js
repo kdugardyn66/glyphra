@@ -214,6 +214,8 @@
   function pluginFor(el) { return plugins.find((p) => el.matches && el.matches(p.selector)); }
 
   function applyHtml(html) {
+    // cut blocks (long tables, lists …), gaps and edges of the page view are put back first: the patch compares with the rendered original
+    if (ML.hf && ML.hf.reset) ML.hf.reset();
     const next = document.createElement('article');
     next.innerHTML = html;
     if (!hasGlobal('morphdom')) { content.innerHTML = html; return; }
@@ -347,7 +349,16 @@
     $('btn-theme').title = 'Theme: ' + (state.themePref ? pref : 'from settings (' + (state.settings.theme || 'auto') + ')') + ' — click to change (D)';
   }
   function applyZoom() {
-    document.documentElement.style.setProperty('--zoom', state.zoom);
+    // The zoom only makes the pages and slides look bigger or smaller: the page itself (paper size, margins, fonts, page breaks) is
+    // laid out at 100% and scaled as a whole. (The viewer without a page frame scales through the --zoom variable.)
+    const pg = document.getElementById('md-page');
+    document.documentElement.style.setProperty('--zoom', pg ? 1 : state.zoom);
+    if (pg) {
+      pg.style.setProperty('--zs', state.zoom);
+      const fit = () => { pg.style.marginBottom = ''; pg.style.marginBottom = (state.zoom - 1) * pg.offsetHeight + 'px'; };
+      fit();
+      if (!pg._zro && window.ResizeObserver) { pg._zro = new ResizeObserver(() => { const want = (state.zoom - 1) * pg.offsetHeight; if (Math.abs(parseFloat(pg.style.marginBottom || '0') - want) > 1) pg.style.marginBottom = want + 'px'; }); pg._zro.observe(pg); }
+    }
     $('btn-zoom').textContent = Math.round(state.zoom * 100) + '%';
   }
 

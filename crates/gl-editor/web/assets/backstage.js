@@ -562,8 +562,9 @@
     }
     async function go(d) {
       let v;
-      try { v = await ls(d); } catch (e) { MD.toast(e.message); if (d) return go(null); return; }
+      try { v = await ls(d); } catch (e) { MD.toast(e.message); if (d) return go(null); v = { path: d || '', parent: null, entries: [], places: [] }; }
       dir = v.path; last = v; selected = null;
+      if (v.note) MD.toast(v.note);
       if (!types[cur].dir && !inTemplates(dir)) normalDir = dir;
       cols = [{ path: v.path, entries: v.entries }];
       if (!o.noPlaces) places.replaceChildren(...(o.places && o.places.length ? o.places : v.places || []).map((p) => h('button.md-fb-place' + (p.path === v.path ? '.on' : '') + (p.sub ? '.sub' : ''), { disabled: !allowed(p.path), onclick: () => go(p.path) }, MD.icon(p.icon || (p.name === 'Home' ? 'home' : 'folder'), 16), p.name)));
@@ -608,8 +609,8 @@
       const cur = MD.pref(key) || '';
       const s = MD.select([['', mono ? 'Theme code font' : 'Theme font'], ...(cur ? [[cur, cur]] : [])], cur);
       MD.fonts().then((fonts) => {
-        const list = mono ? [...fonts.filter((f) => f.mono), ...fonts.filter((f) => !f.mono && f.sans)] : fonts;
-        const groups = mono ? [['Fixed width', list.filter((f) => f.mono)], ['Sans serif', list.filter((f) => !f.mono)]] : [['All fonts', list]];
+        const list = mono ? fonts.filter((f) => f.mono) : fonts;
+        const groups = [[mono ? 'Fixed width' : 'All fonts', list]];
         s.replaceChildren(h('option', { value: '' }, mono ? 'Theme code font' : 'Theme font'));
         for (const [label, fs] of groups) if (fs.length) s.append(h('optgroup', { label }, fs.map((f) => h('option', { value: f.family, selected: f.family === cur, style: { fontFamily: '"' + f.family + '"' } }, f.family))));
         if (cur && !list.some((f) => f.family === cur)) s.append(h('option', { value: cur, selected: true }, cur + ' (not installed)'));
@@ -617,19 +618,23 @@
       s.addEventListener('change', () => MD.setPref(key, s.value || null));
       return s;
     };
-    const size = MD.select([['', 'Theme size'], ...MD.fontSizes.map((n) => [n + 'pt', n + ' pt'])], MD.pref('docFontsize') || '');
-    size.addEventListener('change', () => MD.setPref('docFontsize', size.value || null));
+    const sizeSel = (key) => {
+      const sel = MD.select([['', 'Theme size'], ...MD.fontSizes.map((n) => [n + 'pt', n + ' pt'])], MD.pref(key) || '');
+      sel.addEventListener('change', () => MD.setPref(key, sel.value || null));
+      return sel;
+    };
     const applyBtn = h('button.md-btn', { title: 'Write these into the front matter of the open document' }, 'Use for the open document');
     applyBtn.addEventListener('click', () => {
       if (!MD.doc.open) { MD.toast('No document is open'); return; }
-      E.setFrontMatter({ mainfont: MD.pref('docMainfont') || null, monofont: MD.pref('docMonofont') || null, fontsize: MD.pref('docFontsize') || null });
+      E.setFrontMatter({ mainfont: MD.pref('docMainfont') || null, monofont: MD.pref('docMonofont') || null, fontsize: MD.pref('docFontsize') || null, monofontsize: MD.pref('docMonofontsize') || null });
       MD.toast('Fonts set in the front matter');
     });
     return sec('Document fonts',
-      h('p.md-hint', 'New documents get these at the top, in the front matter (mainfont, monofont, fontsize). Change them for one document on the Design tab.'),
-      MD.field('Body font (mainfont)', fontSel('docMainfont', false)),
-      MD.field('Code font (monofont)', fontSel('docMonofont', true), 'Fixed-width fonts first, then sans-serif fonts.'),
-      MD.field('Font size (fontsize)', size),
+      h('p.md-hint', 'New documents get these at the top, in the front matter. Change them for one document on the Design tab.'),
+      MD.field('Body font', fontSel('docMainfont', false)),
+      MD.field('Body font size', sizeSel('docFontsize')),
+      MD.field('Code font', fontSel('docMonofont', true), 'Only fonts with a fixed width.'),
+      MD.field('Code font size', sizeSel('docMonofontsize')),
       MD.doc && MD.doc.open ? h('div.md-opt-actions', applyBtn) : null);
   }
 
@@ -809,15 +814,15 @@
     async print() {
       const deck = MD.isDeck();
       const fm = E.frontMatter();
-      const paper = MD.select([['a4', 'A4'], ['letter', 'Letter'], ['a5', 'A5'], ['legal', 'Legal']], fm.paper || 'a4');
+      const paper = MD.select(Object.entries(MD.PAPERS).map(([k, v]) => [k, v.label]), MD.paperOf(fm.paper));
       const orient = MD.select([['portrait', deck ? 'Portrait — slide and its notes on one page' : 'Portrait'], ['landscape', deck ? 'Landscape — full-page slides' : 'Landscape']], fm.orientation || (deck ? 'landscape' : 'portrait'));
-      const margins = MD.select([['normal', 'Normal'], ['narrow', 'Narrow'], ['wide', 'Wide']], fm.margins || 'normal');
+      const margins = MD.select(Object.entries(MD.MARGINS).map(([k, v]) => [k, v.label]), MD.marginOf(fm.margins));
       const save = () => E.setFrontMatter({ paper: paper.value === 'a4' ? null : paper.value, orientation: orient.value === (deck ? 'landscape' : 'portrait') && !deck ? null : orient.value, margins: margins.value === 'normal' ? null : margins.value });
       [paper, orient, margins].forEach((s) => s.addEventListener('change', save));
       // every page of the document, one under the other: the content is cut at the page height (an approximation of the real page breaks)
       const preview = h('div.md-print-preview');
-      const SIZES = { a4: [794, 1123], letter: [816, 1056], a5: [559, 794], legal: [816, 1344] };
-      const MARGINS = { normal: [70, 60], narrow: [40, 36], wide: [100, 90] };
+      const SIZES = Object.fromEntries(Object.entries(MD.PAPERS).map(([k, v]) => [k, v.mm.map((m) => Math.round(m * 96 / 25.4))]));
+      const MARGINS = Object.fromEntries(Object.entries(MD.MARGINS).map(([k, v]) => [k, [Math.round(v.mm * 96 / 25.4), Math.round(v.mm * 96 / 25.4)]]));
       const drawPreview = () => {
         const [pw0, ph0] = SIZES[paper.value] || SIZES.a4;
         const land = orient.value === 'landscape';

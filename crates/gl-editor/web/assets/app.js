@@ -106,12 +106,12 @@
 
   /**
    * The template text with the default fonts from Options added to its front matter
-   * (mainfont, monofont, fontsize; keys the template sets itself are kept). Presentations get
+   * (mainfont, monofont, fontsize, monofontsize; keys the template sets itself are kept). Presentations get
    * the fonts but not the size: slides size their text themselves.
    */
   MD.withDefaultFonts = (text, kind) => {
     const want = [['mainfont', MD.pref('docMainfont')], ['monofont', MD.pref('docMonofont')]];
-    if (kind !== 'presentation') want.push(['fontsize', MD.pref('docFontsize')]);
+    if (kind !== 'presentation') want.push(['fontsize', MD.pref('docFontsize')], ['monofontsize', MD.pref('docMonofontsize')]);
     const add = want.filter(([, v]) => v);
     if (!add.length) return text;
     const m = /^---\r?\n([\s\S]*?)\r?\n(---|\.\.\.)\r?\n?/.exec(text);
@@ -498,9 +498,11 @@
   function discardAutosave() { if (doc.key) MD.api('/api/autosave', { key: doc.key, text: null }).catch(() => {}); clearTimeout(recoveryTimer); }
 
   let cursorTimer = null;
-  MD.onEditorCursor = () => {
+  MD.onEditorCursor = (real) => {
     clearTimeout(cursorTimer);
     cursorTimer = setTimeout(() => {
+      // the slide the user is on: set by the cursor (not by loading a text) and by a click on a slide in the result
+      if (real !== false && MD.isDeck()) MD.lastSlide = E.currentSlide();
       const p = E.cursorPos();
       $('md-st-pos').textContent = 'Ln ' + p.line + ', Col ' + p.col + (p.sel ? ' (' + p.sel + ' selected)' : '');
       if (MD.pref('sync') && MD.view() === 'split') ML.cursor(p.line - 1);
@@ -560,12 +562,33 @@
   // ================================================================== views and panes
   const main = $('md-main');
   MD.view = () => main.dataset.view;
+  const PREVIEW_ONLY = ['read', 'page', 'booklet', 'slides', 'notes'];
   MD.setView = (v) => {
     main.dataset.view = v;
+    document.body.classList.toggle('md-booklet', v === 'booklet');
     if (MD.pref('view') !== v) MD.setPref('view', v);
-    if (v !== 'read') setTimeout(() => E.view.requestMeasure(), 0);
+    if (!PREVIEW_ONLY.includes(v)) setTimeout(() => E.view.requestMeasure(), 0);
+    // the sheets of the preview are separate only in the page and booklet views
+    setTimeout(() => { try { ML.hf && ML.hf.update(); } catch (e) { /* later */ } }, 30);
     MD.refreshRibbon();
   };
+  /** The view buttons of the status bar follow the kind of file: pages and booklet for documents, slides for presentations. */
+  MD.syncViews = () => {
+    const deck = MD.isDeck();
+    for (const b of document.querySelectorAll('.md-st-views [data-for]')) b.hidden = (b.dataset.for === 'deck') !== deck;
+    const v = main.dataset.view;
+    if (deck && (v === 'page' || v === 'booklet')) MD.setView('split');
+    else if (!deck && (v === 'slides' || v === 'notes')) MD.setView('split');
+  };
+  // top right: the mode (Editing, Reviewing, Viewing) as a dropdown
+  MD.syncModeButton = () => {
+    const m = MD.MODES.find((x) => x[0] === MD.mode) || MD.MODES[0];
+    $('md-mode-icon').replaceChildren(MD.icon(m[2], 16));
+    $('md-mode-label').textContent = m[1];
+    $('md-mode-caret').replaceChildren(MD.icon('caret', 10));
+  };
+  MD.syncModeButton();
+  $('md-mode').addEventListener('click', () => MD.menu($('md-mode'), MD.MODES.map(([id, label, icon, tip]) => ({ label, icon, cmd: 'mode.' + id, checked: MD.mode === id, tip }))));
   // the left pane: one of Navigation (headings, figures, tables, sheets, charts, slides), AI Tools, Find & Replace, Comments
   let curPane = null;
   MD.pane = () => curPane;
@@ -678,7 +701,31 @@
     const hh = e.target.closest('.md-nav-h');
     if (hh) { E.goToLine(+hh.dataset.line - 1); const el = document.getElementById(hh.dataset.id); if (el && MD.view() !== 'write') el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
   });
-  function scrollPreviewToSlide(n) { const w = content.querySelector('.ml-slide-wrap[data-slide-n="' + n + '"]'); if (w && MD.view() !== 'write') w.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  // the Present button of the status bar: a drop-up with the two ways to start
+  $('md-st-present').addEventListener('click', () => MD.menu($('md-st-present'), [
+    { label: 'Start from the beginning', icon: 'present', cmd: 'slides.present', shortcut: 'F5' },
+    { label: 'Start from current slide', icon: 'present-current', cmd: 'slides.presentCurrent', shortcut: 'Shift+F5' },
+  ]));
+  // a click on a slide in the result makes it the current slide (the status bar, 'From current slide', the commands on it)
+  // (on the press of the button, not on the click: a click is lost when the result is redrawn between the press and the release)
+  const pickSlide = (e) => {
+    if (e.button) return;
+    const w = e.target.closest('.ml-slide-wrap');
+    if (!w || !MD.isDeck() || e.target.closest('a:not(.anchor), button, input')) return; // the # beside a heading is part of the slide
+    const n = +w.dataset.slideN;
+    if (!n) return;
+    MD.lastSlide = n;
+    if (n === E.currentSlide()) return;
+    const was = ML.state.sync;
+    ML.state.sync = false; // the result stays where it is
+    E.selectSlide(n);
+    setTimeout(() => { ML.state.sync = was; }, 150);
+  };
+  content.addEventListener('mousedown', pickSlide);
+  content.addEventListener('click', pickSlide);
+
+  function scrollPreviewToSlide(n, now) { const w = content.querySelector('.ml-slide-wrap[data-slide-n="' + n + '"]'); if (w && MD.view() !== 'write') w.scrollIntoView({ behavior: now ? 'auto' : 'smooth', block: 'center' }); }
+  MD.scrollToSlide = scrollPreviewToSlide;
   function markNavCurrent() {
     if (!MD.navOpen()) return;
     const body = $('md-nav-body');
@@ -725,7 +772,7 @@
   MD.toggleFocus = () => { document.body.classList.toggle('md-focus'); if (document.body.classList.contains('md-focus')) { MD.setView('write'); MD.toast('Focus mode — Esc to leave'); } else MD.setView(MD.pref('view') === 'write' ? 'split' : MD.pref('view')); MD.refreshRibbon(); };
   MD.zoomToWidth = () => {
     const pane = $('ml-scroller').getBoundingClientRect().width;
-    const page = MD.isDeck() ? 980 : (pageWidthPx() + 80);
+    const page = MD.isDeck() ? 980 : (MD.view() === 'booklet' ? 2 * pageWidthPx() + 40 : pageWidthPx() + 80);
     ML.setZoom(Math.max(0.5, Math.min(2.5, (pane - 40) / page)));
   };
   function pageWidthPx() { const fm = E.frontMatter(); const w = { a4: 794, letter: 816, a5: 559, legal: 816 }[fm.paper || 'a4'] || 794; return fm.orientation === 'landscape' ? Math.round(w * 1.414) : w; }
@@ -757,11 +804,15 @@
     const known = MD.themes.map((t) => t.id);
     let theme = (meta.theme || '').toLowerCase();
     if (!known.includes(theme)) theme = deck ? 'paper' : 'office';
-    const keep = [...content.classList].filter((c) => !/^(theme-|paper-|margins-|ml-deck$|md-numbered$|md-ml-|md-justify$|md-landscape$)/.test(c));
-    const paper = (meta.paper || 'a4').toLowerCase();
-    const cls = [...keep, 'theme-' + theme, 'paper-' + paper, 'margins-' + (meta.margins || 'normal').toLowerCase()];
+    const keep = [...content.classList].filter((c) => !/^(theme-|pal-|style-|paper-|margins-|ml-deck$|md-numbered$|md-ml-|md-justify$|md-landscape$)/.test(c));
+    const paper = MD.paperOf(meta.paper);
+    const margins = MD.marginOf(meta.margins);
+    const cls = [...keep, 'theme-' + theme, 'paper-' + paper, 'margins-' + margins];
+    const wordOf = (v) => String(v || '').trim().replace(/^["']|["']$/g, '').toLowerCase();
+    if (!deck && MD.colorSchemes.some((c) => c.id === wordOf(meta.colors))) cls.push('pal-' + wordOf(meta.colors));
+    if (!deck && MD.styleSets.some((c) => c.id === wordOf(meta.styles) && c.id !== 'default')) cls.push('style-' + wordOf(meta.styles));
     if (deck) cls.push('ml-deck');
-    if (/^(true|yes|on)$/i.test(meta.numbered || '')) cls.push('md-numbered');
+    if (/^(true|yes|on)$/i.test(meta.numbered || '')) cls.push('md-ml-dec');
     else if (/^(dec|article|chapter|outline)$/i.test(meta.numbered || '')) cls.push('md-ml-' + String(meta.numbered).toLowerCase());
     else if (/^custom$/i.test(meta.numbered || '')) cls.push('md-ml-custom');
     const hn = /^custom$/i.test(meta.numbered || '') && MD.headingExprs ? MD.headingExprs(meta['numbered-levels']) : null;
@@ -774,9 +825,12 @@
     const wm = $('md-watermark');
     wm.hidden = !meta.watermark || deck;
     wm.textContent = meta.watermark || '';
-    const size = { a4: 'A4', letter: 'letter', a5: 'A5', legal: 'legal' }[paper] || 'A4';
-    const margin = { normal: '20mm 22mm', narrow: '12.7mm', wide: '30mm 35mm' }[(meta.margins || 'normal').toLowerCase()] || '20mm 22mm';
-    pageStyle.textContent = '@page { size: ' + size + ' ' + (landscape ? 'landscape' : 'portrait') + '; margin: ' + (deck ? '10mm' : margin) + '; }';
+    const [pw, ph] = MD.PAPERS[paper].mm;
+    pageStyle.textContent = '@page { size: ' + (landscape ? ph + 'mm ' + pw : pw + 'mm ' + ph) + 'mm; margin: ' + (deck ? '10mm' : MD.MARGINS[margins].mm + 'mm') + '; }';
+    // the page on screen: its size from the paper (96 px per inch)
+    const px = (mm) => Math.round(mm * 96 / 25.4) + 'px';
+    if (deck) { $('md-page').style.removeProperty('--page-w'); $('md-page').style.removeProperty('--page-h'); }
+    else { $('md-page').style.setProperty('--page-w', px(landscape ? ph : pw)); $('md-page').style.setProperty('--page-h', px(landscape ? pw : ph)); }
     $('md-st-slides').hidden = !deck;
   }
   const prevUpdate = ML.onUpdate;
@@ -847,7 +901,7 @@
     let css = await fetchText('/assets/fonts.css');
     css = css.split('@font-face').filter((b, i) => i === 0 || fontsNeeded.some((f) => b.includes(f)) || b.includes('JetBrains') && clone.querySelector('pre, code')).join('@font-face');
     css = await inlineFonts(css, '/fonts/');
-    css += '\n' + await fetchText('/assets/markdown.css') + '\n' + await fetchText('/assets/themes.css') + '\n' + await fetchText('/vendor/hljs/styles/github.min.css');
+    css += '\n' + await fetchText('/assets/markdown.css') + '\n' + await fetchText('/assets/themes.css') + '\n' + await fetchText('/assets/slides.css') + '\n' + await fetchText('/vendor/hljs/styles/github.min.css');
     if (clone.querySelector('.katex')) css += '\n' + await inlineFonts(await fetchText('/vendor/katex/katex.min.css'), '/vendor/katex/');
     css += '\n' + pageStyle.textContent + '\nbody{margin:0;background:#fff}.markdown-body{margin:0 auto}\n@media screen{.markdown-body:not(.ml-deck){max-width:860px;padding:48px 40px 80px}}';
     const title = MD.docTitle();
@@ -1040,6 +1094,7 @@
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => applyPref('appearance'));
     ML.setZoom(+MD.pref('zoom') || 1);
     main.dataset.view = MD.pref('view') || 'split';
+    document.body.classList.toggle('md-booklet', main.dataset.view === 'booklet');
     navTab = MD.pref('navTab') || 'outline';
     if (MD.initSidebar) MD.initSidebar();
     MD.setPane(MD.pref('pane') || (MD.pref('nav') ? 'nav' : null));

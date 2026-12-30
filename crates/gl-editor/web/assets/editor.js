@@ -33,7 +33,7 @@
 
   // Slide markers and page breaks get a band in the editor (like a slide separator).
   const SLIDE_RE = /^\s*<!--\s*slide\b/;
-  const BREAK_RE = /^\s*<!--\s*(pagebreak|page-break|page break|newpage)\s*-->\s*$/i;
+  const BREAK_RE = /^\s*<!--\s*(pagebreak|page-break|page break|newpage|section\s*-?\s*break\b[^>]*|section\s*:[^>]*)\s*-->\s*$/i;
   function bandDecorations(view) {
     const out = [];
     const doc = view.state.doc;
@@ -50,7 +50,7 @@
         const cls = (/class\s*=\s*"([^"]+)"/.exec(txt) || [])[1] || '';
         out.push(Decoration.line({ attributes: { class: 'cm-band cm-slide-band', 'data-label': 'Slide ' + markerSet.get(i) + (cls ? ' · ' + cls : '') } }).range(line.from));
       } else if (BREAK_RE.test(txt)) {
-        out.push(Decoration.line({ attributes: { class: 'cm-band cm-break-band', 'data-label': 'Page break' } }).range(line.from));
+        out.push(Decoration.line({ attributes: { class: 'cm-band cm-break-band', 'data-label': /section/i.test(txt) ? ((/section(?:\s*-?\s*break)?\s*:\s*([\w-]+)/i.exec(txt) || [])[1] ? 'Section · ' + /section(?:\s*-?\s*break)?\s*:\s*([\w-]+)/i.exec(txt)[1] : 'Section break') : 'Page break' } }).range(line.from));
       }
     }
     return Decoration.set(out);
@@ -221,7 +221,7 @@
   };
 
   // ------------------------------------------------------------------ the view
-  const comp = { history: new Compartment(), lines: new Compartment(), wrap: new Compartment(), spell: new Compartment(), font: new Compartment(), tab: new Compartment(), brackets: new Compartment() };
+  const comp = { history: new Compartment(), lines: new Compartment(), wrap: new Compartment(), spell: new Compartment(), font: new Compartment(), tab: new Compartment(), brackets: new Compartment(), ro: new Compartment() };
   let view = null;
   let suppress = 0;
 
@@ -255,11 +255,12 @@
         comp.spell.of(EditorView.contentAttributes.of({ spellcheck: o.spellcheck ? 'true' : 'false', autocorrect: 'off', autocapitalize: 'off', 'aria-label': 'Markdown editor' })),
         comp.brackets.of(o.closeBrackets ? CM.closeBrackets() : []),
         comp.tab.of(EditorState.tabSize.of(4)),
+        comp.ro.of([]),
         CM.keymap.of([...(o.closeBrackets ? CM.closeBracketsKeymap : []), ...CM.searchKeymap, ...CM.historyKeymap, ...CM.defaultKeymap, CM.indentWithTab]),
         CM.placeholder('Start writing… (Markdown)'),
         EditorView.updateListener.of((u) => {
           if (u.docChanged && !suppress) MD.onEditorChange && MD.onEditorChange();
-          if (u.selectionSet || u.docChanged) MD.onEditorCursor && MD.onEditorCursor();
+          if (u.selectionSet || u.docChanged) MD.onEditorCursor && MD.onEditorCursor(!suppress);
           if (u.focusChanged) document.body.classList.toggle('md-editing', u.view.hasFocus);
         }),
         EditorView.domEventHandlers({
@@ -292,6 +293,8 @@
       view.dispatch({ selection: select ? { anchor: l.from, head: l.to } : { anchor: l.from }, effects: EditorView.scrollIntoView(l.from, { y: 'center' }) });
       view.focus();
     },
+    /** Reviewing and Viewing: the text cannot be typed into (the cursor and the selection still work). */
+    setReadOnly(on) { view.dispatch({ effects: comp.ro.reconfigure(on ? EditorState.readOnly.of(true) : []) }); },
     setOption(name, on) {
       const map = {
         lineNumbers: () => comp.lines.reconfigure(on ? CM.lineNumbers() : []),
@@ -317,6 +320,7 @@
   };
   /** Replaces the whole text (a new or opened document) and starts a new undo history. */
   E.set = function (text) {
+    MD.lastSlide = null; // a new text: the slide of the cursor counts again
     suppress++;
     try {
       view.dispatch({ effects: comp.history.reconfigure([]) });
@@ -771,6 +775,44 @@
     return true;
   };
 
+  /**
+   * Paragraph styles with a class of their own (Title, Subtitle): the paragraph under the cursor sits in
+   * <div class="ml-title">…</div>. blockClass() says which one it is in; setBlockClass(name) puts the paragraph in
+   * that one (null takes it out, the same name again too).
+   */
+  const WRAP_OPEN = /^\s*<div class="(ml-title|ml-subtitle)">\s*$/;
+  function blockAround() {
+    const doc = view.state.doc, sel = view.state.selection.main;
+    let a = doc.lineAt(sel.from).number, z = doc.lineAt(sel.to).number;
+    const edge = (t) => t.trim() === '' || /^\s*<\/?div\b/.test(t);
+    while (a > 1 && !edge(doc.line(a - 1).text) && !edge(doc.line(a).text)) a--;
+    while (z < doc.lines && !edge(doc.line(z + 1).text) && !edge(doc.line(z).text)) z++;
+    let p = a - 1; while (p >= 1 && doc.line(p).text.trim() === '') p--;
+    let q = z + 1; while (q <= doc.lines && doc.line(q).text.trim() === '') q++;
+    const m = p >= 1 && q <= doc.lines && WRAP_OPEN.exec(doc.line(p).text) && /^\s*<\/div>\s*$/.test(doc.line(q).text) ? m0(p, q, doc) : null;
+    return { doc, a, z, wrap: m };
+  }
+  const m0 = (p, q, doc) => ({ open: doc.line(p), close: doc.line(q), cls: WRAP_OPEN.exec(doc.line(p).text)[1] });
+  E.blockClass = () => { const b = blockAround(); return b.wrap ? b.wrap.cls : null; };
+  E.setBlockClass = (cls) => {
+    const { doc, a, z, wrap } = blockAround();
+    const changes = [];
+    if (wrap && (!cls || cls === wrap.cls)) {
+      // take the wrapper away, with the blank lines inside it
+      changes.push({ from: wrap.open.from, to: doc.line(a).from, insert: '' }, { from: doc.line(z).to, to: wrap.close.to, insert: '' });
+    } else if (wrap) {
+      changes.push({ from: wrap.open.from, to: wrap.open.to, insert: '<div class="' + cls + '">' });
+    } else if (cls) {
+      const l1 = doc.line(a), l2 = doc.line(z);
+      const before = a > 1 && doc.line(a - 1).text.trim() !== '' ? '\n' : '';
+      const after = z < doc.lines && doc.line(z + 1).text.trim() !== '' ? '\n' : '';
+      changes.push({ from: l1.from, to: l1.from, insert: before + '<div class="' + cls + '">\n\n' }, { from: l2.to, to: l2.to, insert: '\n\n</div>' + after });
+    } else return false;
+    view.dispatch({ changes, userEvent: 'input' });
+    view.focus();
+    return true;
+  };
+
   // ------------------------------------------------------------------ front matter
   const FM_RE = /^---\r?\n([\s\S]*?)\r?\n(---|\.\.\.)\r?\n?/;
   E.frontMatter = () => {
@@ -891,6 +933,16 @@
     const i = Math.max(0, Math.min(st.length - 1, n - 1));
     return [st[i].line, i + 1 < st.length ? st[i + 1].line - 1 : doc.lines];
   };
+  /** Puts the cursor in slide n without moving the focus or scrolling (a click on a slide in the result). */
+  E.selectSlide = (n) => {
+    const st = E.slideStarts();
+    if (!st.length) return;
+    const s0 = st[Math.max(0, Math.min(st.length - 1, n - 1))];
+    const doc = view.state.doc;
+    let line = s0.line + (s0.marker ? 1 : 0);
+    while (line < doc.lines && doc.line(line).text.trim() === '') line++;
+    view.dispatch({ selection: { anchor: doc.line(Math.min(line, doc.lines)).from } });
+  };
   E.goToSlide = (n) => {
     const st = E.slideStarts();
     if (!st.length) return;
@@ -925,6 +977,21 @@
     view.dispatch({ changes: { from: line.from, to: line.to, insert: tx }, userEvent: 'input' });
     view.focus();
   }
+  /** The attributes a slide type sets on the marker; the others (data-background-color …) stay when the layout changes. */
+  const LAYOUT_ATTRS = ['bg', 'bg-side', 'bg-size', 'bg-fit', 'bg-brightness', 'paginate', 'footer'];
+  const markerAttrs = (attrs) => Object.entries(attrs || {}).map(([k, v]) => ' ' + k + '="' + String(v).replace(/"/g, '&quot;') + '"').join('');
+  /** Gives the current slide a layout: the class and the attributes of a slide type. */
+  E.setSlideLayout = (cls, attrs) => {
+    let ml = currentMarkerLine();
+    if (!ml) { E.setSlideClass(''); ml = currentMarkerLine(); }
+    if (!ml) return;
+    const line = view.state.doc.line(ml);
+    let tx = line.text.replace(/\s+class\s*=\s*"[^"]*"/, '');
+    for (const k of LAYOUT_ATTRS) tx = tx.replace(new RegExp('\\s+' + k + '\\s*=\\s*"[^"]*"'), '');
+    tx = tx.replace(/\s*-->\s*$/, (cls ? ' class="' + cls + '"' : '') + markerAttrs(attrs) + ' -->');
+    view.dispatch({ changes: { from: line.from, to: line.to, insert: tx }, userEvent: 'input' });
+    view.focus();
+  };
   /** Sets an attribute (`data-background-color`) on the current slide's marker. */
   E.setSlideAttr = (name, value) => {
     let ml = currentMarkerLine();
@@ -942,7 +1009,7 @@
     const n = E.currentSlide();
     const end = E.slideCount() ? E.slideRange(n)[1] : doc.lines;
     const L = (window.MD.slideLayouts || {})[layout || 'content'] || { cls: '', body: '## ' + SEL + 'Title' + SEL + '\n\n- Point' };
-    const marker = '<!-- slide' + (L.cls ? ' class="' + L.cls + '"' : '') + ' -->';
+    const marker = '<!-- slide' + (L.cls ? ' class="' + L.cls + '"' : '') + markerAttrs(L.attrs) + ' -->';
     const endLine = doc.line(end);
     const prefix = endLine.text.trim() === '' ? '\n' : '\n\n';
     let ins = prefix + marker + '\n\n' + L.body + '\n';

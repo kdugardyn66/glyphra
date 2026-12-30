@@ -12,6 +12,7 @@
   const progress = document.getElementById('md-present-progress');
   let slides = [];
   let n = 0;
+  let settle = 0; // until then clicks and the wheel are ignored
   let showNotes = false;
   let wasFullscreen = false;
   let hideTimer = null;
@@ -19,9 +20,8 @@
   MD.presenting = () => !root.hidden;
 
   /** Static copies of the rendered slides (charts become pictures). */
-  async function collect() {
+  function collect() {
     const content = document.getElementById('ml-content');
-    await (ML.renderPromise || Promise.resolve());
     const wraps = [...content.querySelectorAll('.ml-slide-wrap')];
     const out = [];
     for (const w of wraps) {
@@ -35,7 +35,7 @@
       canv.forEach((c, i) => { try { const img = h('img.md-present-chart', { src: c.toDataURL('image/png') }); cc[i] && cc[i].replaceWith(img); } catch (e) { /* tainted */ } });
       clone.querySelectorAll('.ml-copy, .ml-slide-num').forEach((e) => e.remove());
       const notes = w.querySelector('.ml-notes');
-      out.push({ el: clone, notes: notes ? notes.innerHTML.replace(/<div class="ml-notes-label">[^<]*<\/div>/, '') : '' });
+      out.push({ n: +w.dataset.slideN || out.length + 1, el: clone, notes: notes ? notes.innerHTML.replace(/<div class="ml-notes-label">[^<]*<\/div>/, '') : '' });
     }
     if (!out.length) {
       // a document without slides: present each top-level section as a slide
@@ -78,15 +78,28 @@
   MD.present = async (from) => {
     if (MD.presenting()) return;
     if (MD.view && MD.view() === 'write') MD.setView('split');
-    MD.toast('Starting the slide show…', 1200);
-    await new Promise((r) => setTimeout(r, 30));
-    slides = await collect();
+    // at once, on the slide asked for: waiting for the diagrams and charts to be drawn (a big deck can take long) comes after
+    slides = collect();
     if (!slides.length) { MD.toast('Nothing to present yet'); return; }
     root.hidden = false;
     document.body.classList.add('md-presenting');
     showNotes = false; notesEl.hidden = true;
     fit();
-    go((from || 1) - 1);
+    const first = slides.findIndex((s) => s.n === from);
+    go(first >= 0 ? first : (from || 1) - 1);
+    settle = Date.now() + 700;
+    if (ML.renderPromise) {
+      // when the slides are drawn, take them again and stay on the slide that is shown
+      ML.renderPromise.then(() => {
+        if (!MD.presenting()) return;
+        const cur = slides[n] && slides[n].n;
+        const fresh = collect();
+        if (!fresh.length) return;
+        slides = fresh;
+        const i = slides.findIndex((s) => s.n === cur);
+        go(i >= 0 ? i : n);
+      }).catch(() => {});
+    }
     wasFullscreen = false;
     if (MD.isNative()) { MD.native('fullscreen', { on: true }); wasFullscreen = true; }
     else if (document.documentElement.requestFullscreen) { try { await document.documentElement.requestFullscreen(); wasFullscreen = true; } catch (e) { /* not allowed */ } }
@@ -102,8 +115,19 @@
       if (MD.isNative()) MD.native('fullscreen', { on: false });
       else if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
     }
-    // leave the editor on the slide we ended on
-    if (MD.isDeck()) MD.editor.goToSlide(n + 1);
+    // the editor and the result stay on the slide the show ended on
+    const num = (slides[n] && slides[n].n) || n + 1;
+    if (MD.isDeck()) {
+      MD.lastSlide = num;
+      MD.editor.goToSlide(num);
+      // after the window is back to its size
+      // (until the person scrolls or clicks themselves: then the view is theirs)
+      let mine = false;
+      const stop = () => { mine = true; ['wheel', 'mousedown', 'keydown', 'touchstart'].forEach((t) => document.removeEventListener(t, stop, true)); };
+      ['wheel', 'mousedown', 'keydown', 'touchstart'].forEach((t) => document.addEventListener(t, stop, true));
+      const show = () => { if (!mine && MD.scrollToSlide) MD.scrollToSlide(num, true); };
+      show(); setTimeout(show, 300); setTimeout(() => { show(); stop(); }, 900);
+    }
   }
   function poke() {
     root.classList.add('md-show-bar');
@@ -140,10 +164,16 @@
       return;
     }
     if (e.target.closest('a, video, audio, iframe, .ml-molstar, #md-present-notes')) return;
+    if (Date.now() < settle) return; // the click that started the show
     if (e.clientX < innerWidth * 0.25) go(n - 1); else go(n + 1);
   });
   root.addEventListener('mousemove', poke);
-  root.addEventListener('wheel', (e) => { if (Math.abs(e.deltaY) > 20) go(n + (e.deltaY > 0 ? 1 : -1)); }, { passive: true });
+  // the wheel and the trackpad: one slide at a time, and not while the scrolling that came before the show is still running out
+  root.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaY) <= 20 || Date.now() < settle) return;
+    settle = Date.now() + 450;
+    go(n + (e.deltaY > 0 ? 1 : -1));
+  }, { passive: true });
   addEventListener('resize', () => { if (MD.presenting()) fit(); });
   document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && MD.presenting() && !MD.isNative()) { wasFullscreen = false; } });
 })();

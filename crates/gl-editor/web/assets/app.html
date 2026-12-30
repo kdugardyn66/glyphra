@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/assets/app.css">
 <link rel="stylesheet" href="/assets/markdown.css">
 <link rel="stylesheet" href="/assets/themes.css">
+<link rel="stylesheet" href="/assets/slides.css">
 <link rel="stylesheet" href="/vendor/hljs/styles/github.min.css" id="ml-hljs-light">
 <link rel="stylesheet" href="/vendor/hljs/styles/github-dark.min.css" id="ml-hljs-dark" disabled>
 <script src="/assets/embed.js"></script>
@@ -26,9 +27,8 @@
       <div id="md-search-results" class="md-popup" hidden></div>
     </div>
     <div id="md-docname" title=""></div>
-    <button class="md-qat" data-cmd="file.save" title="Save (Ctrl+S)"><span data-icon="save"></span></button>
-    <button class="md-qat" data-cmd="edit.undo" title="Undo (Ctrl+Z)"><span data-icon="undo"></span></button>
-    <button class="md-qat" data-cmd="edit.redo" title="Redo (Ctrl+Y)"><span data-icon="redo"></span></button>
+    <button class="md-qat" data-cmd="view.comments" id="md-comments-btn" title="Show / hide comments"><span data-icon="comment"></span><span class="md-qat-label">Comments</span></button>
+    <button class="md-mode" id="md-mode" title="Editing, Reviewing or Viewing"><span id="md-mode-icon"></span><span id="md-mode-label">Editing</span><span id="md-mode-caret"></span></button>
     <button class="md-qat" data-cmd="view.ribbon" id="md-collapse" title="Collapse the ribbon (Ctrl+F1)"><span data-icon="chevron-up"></span></button>
   </div>
   <div id="md-ribbon" role="toolbar"></div>
@@ -93,7 +93,11 @@
     <button data-cmd="view.write" title="Write: editor only"><span data-icon="view-write"></span></button>
     <button data-cmd="view.split" title="Split: editor and preview"><span data-icon="view-split"></span></button>
     <button data-cmd="view.read" title="Read: preview only"><span data-icon="view-read"></span></button>
-    <button data-cmd="slides.present" title="Present (F5)"><span data-icon="present"></span></button>
+    <button data-cmd="view.page" data-for="doc" title="Page: the pages as they are printed, under each other"><span data-icon="view-page"></span></button>
+    <button data-cmd="view.booklet" data-for="doc" title="Booklet: two pages next to each other, like a book"><span data-icon="view-booklet"></span></button>
+    <button data-cmd="view.slides" data-for="deck" title="Slides"><span data-icon="view-slides"></span></button>
+    <button data-cmd="view.notes" data-for="deck" title="Slides and notes"><span data-icon="view-notes"></span></button>
+    <button id="md-st-present" data-for="deck" title="Present: from the beginning or from the current slide"><span data-icon="present"></span><span data-icon="caret" data-size="10" class="md-st-caret"></span></button>
   </span>
   <span class="md-st-zoom">
     <button data-cmd="view.zoomOut" title="Zoom out"><span data-icon="minus"></span></button>
@@ -156,8 +160,11 @@
 <script src="/assets/ui.js"></script>
 <script src="/assets/editor.js"></script>
 <script src="/assets/commands.js"></script>
+<script src="/assets/slide-types.js"></script>
+<script src="/assets/design-data.js"></script>
 <script src="/assets/charts.js"></script>
 <script src="/assets/references.js"></script>
+<script src="/assets/headfoot.js"></script>
 <script src="/assets/ribbon.js"></script>
 <script src="/assets/backstage.js"></script>
 <script src="/assets/present.js"></script>

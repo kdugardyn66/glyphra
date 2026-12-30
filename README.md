@@ -3,6 +3,8 @@
 Markdown documents and presentations in one workspace, with AI and team
 collaboration. Rust and Dioxus; macOS, Linux and Windows.
 
+**Version 0.3.3** — Design ribbon: Pages, Fonts (body and code font and size), page background colour, watermark, page setup (A3, Tabloid, Legal, A4, Letter, A5; portrait or landscape; narrow, normal, wide margins); menu order File, Home, Insert, Design, Slides, References, Review, View.
+
 **Version 0.3.2** — Reference ribbon: table of contents (with page numbers or links), captions, table of figures, cross-references, table of authorities, footnotes and endnotes with note options, citations with 7 styles and a bibliography, Citations pane.
 
 **Version 0.3.1** — Insert ribbon: Image (from file, from clipboard), diagrams (Mermaid, Graphviz, PlantUML, WaveDrom), chart gallery with all OnlyOffice types (incl. 3D), SmartArt, Include file (file symbol with name, copied into the file folder), code blocks per group plus runnable code, equations with previews; Cover Page moved to Design, new References tab (Table of Contents).

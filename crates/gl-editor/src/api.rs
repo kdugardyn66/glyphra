@@ -286,6 +286,18 @@ pub fn handle(app: &Arc<App>, req: Request, path: &str, qs: &[(String, String)])
             }
             req.respond(json_resp(200, &json!(prefs::recent())))
         }
+        ("GET", "/api/slide-types") => req.respond(json_resp(200, &crate::slide_types::list())),
+        ("POST", "/api/slide-types") => match crate::slide_types::save(&read_json(&req)) {
+            Ok(id) => req.respond(json_resp(200, &json!({ "id": id }))),
+            Err(e) => req.respond(err(400, e)),
+        },
+        ("POST", "/api/slide-types/delete") => {
+            let body = read_json(&req);
+            match crate::slide_types::delete(body.get("id").and_then(|v| v.as_str()).unwrap_or("")) {
+                Ok(()) => req.respond(json_resp(200, &json!({ "ok": true }))),
+                Err(e) => req.respond(err(400, e)),
+            }
+        }
         ("GET", "/api/prefs") => req.respond(json_resp(200, &prefs::load())),
         ("POST", "/api/prefs") => {
             let body = read_json(&req);
@@ -547,8 +559,23 @@ const MD_EXT: &[&str] = &["md", "markdown", "mdown", "mkd", "txt", "mdx", "mdd",
 const DATA_EXT: &[&str] = &["csv", "tsv", "json", "pdb", "sdf", "mol", "cif", "py", "puml", "mmd", "dot"];
 
 fn list_dir(dir: &Path, filter: &str) -> Result<Value, String> {
-    let dir = norm_path(dir);
-    let rd = std::fs::read_dir(&dir).map_err(|e| format!("cannot open {}: {e}", dir.display()))?;
+    let mut dir = norm_path(dir);
+    // a folder that is not there (or not readable) shows the nearest folder above it that is,
+    // else the home folder, so the file dialogs are never empty
+    let mut note: Option<String> = None;
+    let rd = loop {
+        match std::fs::read_dir(&dir) {
+            Ok(rd) => break rd,
+            Err(e) => {
+                note.get_or_insert_with(|| format!("Cannot open {}: {e}", dir.display()));
+                let next = dir.parent().map(Path::to_path_buf).filter(|p| p != &dir && !p.as_os_str().is_empty());
+                match next.or_else(|| util::home_dir().filter(|h| h != &dir)) {
+                    Some(n) => dir = n,
+                    None => return Err(note.unwrap_or_default()),
+                }
+            }
+        }
+    };
     let mut entries: Vec<Value> = Vec::new();
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
@@ -591,7 +618,7 @@ fn list_dir(dir: &Path, filter: &str) -> Result<Value, String> {
             }
         }
     }
-    Ok(json!({"path": dir.to_string_lossy(), "parent": parent, "entries": entries, "places": places}))
+    Ok(json!({"path": dir.to_string_lossy(), "parent": parent, "entries": entries, "places": places, "note": note}))
 }
 
 /// Relative path from `base` (a folder) to `target`, with `/` separators.
@@ -749,5 +776,21 @@ mod tests {
         assert_ne!(file_stamp(&f).unwrap(), a);
         assert_eq!(file_stamp(&dir), None);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod list_dir_tests {
+    use super::*;
+
+    #[test]
+    fn a_missing_folder_shows_the_nearest_folder_above_it() {
+        let root = std::env::temp_dir().join(format!("gl-listdir-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("Sub")).unwrap();
+        let v = list_dir(&root.join("nope").join("deeper"), "md").unwrap();
+        assert_eq!(v["path"].as_str().unwrap(), norm_path(&root).to_string_lossy());
+        assert!(v["note"].as_str().unwrap().contains("Cannot open"));
+        assert!(v["entries"].as_array().unwrap().iter().any(|e| e["name"] == "Sub"));
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

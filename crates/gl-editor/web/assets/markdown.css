@@ -255,3 +255,22 @@ a.ml-file .ml-file-name { font-size: .85em; min-width: 4.5em; overflow-wrap: bre
 .markdown-body .ml-toc-pages .ml-pg { flex: none; font-variant-numeric: tabular-nums; }
 .markdown-body .ml-toa-cat { font-weight: 700; margin: .9em 0 .2em; }
 @media print { .markdown-body .ml-notes hr { border-color: #000; } }
+
+/* Header & footer (0.3.3): the texts come from the front matter; headfoot.js puts them on every page */
+.ml-hf-defs { display: none; }
+.ml-hf-band { display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; column-gap: 12px; box-sizing: border-box; font-size: .8em; line-height: 1.2; color: #555; pointer-events: none; user-select: none; overflow: hidden; }
+.ml-hf-cell { min-width: 0; overflow: hidden; }
+.ml-hf-left { text-align: left; } .ml-hf-center { text-align: center; } .ml-hf-right { text-align: right; }
+.ml-hf-cell p { margin: 0; }
+.ml-hf-cell img { max-height: 100%; max-width: 100%; vertical-align: middle; margin: 0; }
+.ml-hf-gap { display: flex; flex-direction: column; justify-content: flex-end; box-sizing: border-box; margin: 0; }
+.ml-hf-gap > .ml-hf-band { flex: none; }
+.ml-hf-sep { flex: none; height: 0; position: relative; }
+.ml-hf-sep:not(.ml-hf-desk)::after { content: ""; position: absolute; left: -10px; right: -10px; top: 0; border-top: 1px dashed #b8b8b8; }
+.ml-hf-desk { background: var(--ui-canvas, #e6e6e6); clip-path: inset(0 -100vmax); box-shadow: 0 0 0 100vmax var(--ui-canvas, #e6e6e6), inset 0 7px 7px -7px rgba(0,0,0,.28), inset 0 -7px 7px -7px rgba(0,0,0,.28); }
+.ml-hf-last { border: 0; }
+.ml-hf-sheet { box-sizing: border-box; position: relative; overflow: hidden; break-after: page; page-break-after: always; }
+.ml-hf-sheet:last-child { break-after: auto; page-break-after: auto; }
+article.md-printing:has(> .ml-hf-sheet) { width: auto; margin: 0; padding: 0; }
+
+.ml-section-named { height: 0; margin: 0; border: 0; padding: 0; }

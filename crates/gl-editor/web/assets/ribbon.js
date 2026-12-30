@@ -63,11 +63,34 @@
     fileNew: (anchor) => { fileNewMenu(anchor); return null; },
     fileRecent: (anchor) => { fileRecentMenu(anchor); return null; },
     table: (anchor) => tableGrid(anchor),
-    newSlide: () => Object.entries(MD.slideLayouts).map(([id, L]) => ({ label: L.name, icon: L.icon, cmd: 'slides.new', args: { layout: id } })),
-    layout: () => [...Object.entries(MD.slideLayouts).map(([id, L]) => ({ label: L.name, icon: L.icon, cmd: 'slides.layout', args: { layout: id } }))],
-    paper: () => [['a4', 'A4 (210 × 297 mm)'], ['letter', 'Letter (8.5 × 11 in)'], ['a5', 'A5 (148 × 210 mm)'], ['legal', 'Legal (8.5 × 14 in)']].map(([id, label]) => ({ label, icon: 'page-size', cmd: 'design.paper', args: { id }, checked: (E.frontMatter().paper || 'a4') === id })),
-    orientation: () => [['portrait', 'Portrait'], ['landscape', 'Landscape']].map(([id, label]) => ({ label, icon: 'orientation', cmd: 'design.orientation', args: { id }, checked: (E.frontMatter().orientation || 'portrait') === id })),
-    margins: () => [['normal', 'Normal (2.5 cm)'], ['narrow', 'Narrow (1.27 cm)'], ['wide', 'Wide (3.5 cm)']].map(([id, label]) => ({ label, icon: 'margins', cmd: 'design.margins', args: { id }, checked: (E.frontMatter().margins || 'normal') === id })),
+    newSlide: (anchor) => { slidePopup(anchor, 'new'); return null; },
+    layout: (anchor) => { categoryMenu(anchor); return null; },
+    // sizes and margins: MD.PAPERS and MD.MARGINS (commands.js); the default is marked by the document
+    paper: () => Object.entries(MD.PAPERS).map(([id, p]) => ({ label: p.label, icon: 'page-size', cmd: 'design.paper', args: { id }, checked: MD.paperOf(E.frontMatter().paper) === id })),
+    // orientation and colour: of the whole document, of one page (the one with the cursor) or of one section
+    // orientation and colour: of one page (the one with the cursor), of the whole document or of one section (those two open Page setup)
+    orientation: () => {
+      const two = (cur) => [['portrait', 'Portrait'], ['landscape', 'Landscape']].map(([id, label]) => ({ label, icon: 'orientation', cmd: 'design.orientation', args: { id, scope: 'page' }, checked: cur === id }));
+      return [
+        { label: 'Page', icon: 'page-break', children: two(E.pageSetup().orientation || '') },
+        { label: 'Document', icon: 'file-text', cmd: 'design.orientationSetup', args: { tab: '' } },
+        { label: 'Section', icon: 'cover', children: MD.SECTIONS.map(([sid, label]) => ({ label, icon: 'cover', cmd: 'design.orientationSetup', args: { tab: sid } })) },
+      ];
+    },
+    headerFooter: () => [
+      { label: 'Document', icon: 'header-footer', cmd: 'design.headerFooter', args: { tab: '' } },
+      { label: 'Section', icon: 'cover', children: MD.SECTIONS.map(([sid, label]) => ({ label, icon: 'header-footer', cmd: 'design.headerFooter', args: { tab: sid } })) },
+    ],
+    pageColor: (anchor) => {
+      pageColorAnchor = anchor;
+      return [
+        { label: 'Page…', icon: 'shading', cmd: 'design.pageColor', args: { scope: 'page' }, checked: !!E.pageSetup().color },
+        { label: 'Document', icon: 'file-text', cmd: 'design.pageColorSetup', args: { tab: '' } },
+        { label: 'Section', icon: 'cover', children: MD.SECTIONS.map(([sid, label]) => ({ label, icon: 'cover', cmd: 'design.pageColorSetup', args: { tab: sid } })) },
+      ];
+    },
+    themes: (anchor) => { themePopup(anchor); return null; },
+    colors: (anchor) => { colorSchemePopup(anchor); return null; },
     watermark: () => [['DRAFT', 'Draft'], ['CONFIDENTIAL', 'Confidential'], ['DO NOT COPY', 'Do not copy'], ['SAMPLE', 'Sample'], ['URGENT', 'Urgent']].map(([text, label]) => ({ label, icon: 'watermark', cmd: 'design.watermark', args: { text }, checked: E.frontMatter().watermark === text }))
       .concat([{ sep: true }, { label: 'Custom watermark…', icon: 'watermark', cmd: 'design.watermark' }, { label: 'Remove watermark', icon: 'x', cmd: 'design.watermark', args: { text: '' } }]),
     present: () => [{ label: 'From beginning', icon: 'present', cmd: 'slides.present', shortcut: 'F5' }, { label: 'From current slide', icon: 'present-current', cmd: 'slides.presentCurrent', shortcut: 'Shift+F5' }],
@@ -209,10 +232,125 @@
     highlight: { cmd: 'format.highlight', pref: 'highlightColor', fallback: 'yellow', none: 'No color', title: 'Highlight color' },
     fontColor: { cmd: 'format.color', pref: 'fontColor', fallback: '#C00000', none: 'Automatic', title: 'Font color' },
     shading: { cmd: 'format.shading', pref: 'shadingColor', fallback: '#E7E6E6', none: 'No color', title: 'Shading' },
+    pageColor: { cmd: 'design.pageColor', pref: 'pageColor', fallback: '#FFFFFF', none: 'No color', title: 'Page color' },
   };
-  function colorPicker(anchor, kind) {
+  // ------------------------------------------------------------------ themes, colour schemes, style sets (Design)
+  /** The six colours of a theme as little bars. */
+  const bars = (colors) => h('span.md-theme-bars', ...colors.map((c) => h('i', { style: { background: c } })));
+  /** The gallery of slide types (New slide, Layout): grouped, searchable, with the user's own at the end. */
+  /** Insert slide type: the groups of slide types stay open; the types of the chosen group open beside it, at the same height. */
+  let stPanel = null;
+  const closePanel = () => { if (stPanel) { stPanel.remove(); stPanel = null; } };
+  function categoryMenu(anchor, sel) {
+    const ST = MD.slideTypes;
+    const list = h('div.md-menu-list', { role: 'menu' });
+    const items = new Map();
+    const open = (c) => {
+      for (const [id, el] of items) el.classList.toggle('on', id === c.id);
+      slidePopup(anchor, 'new', c.id, { item: items.get(c.id), menu: menuEl });
+    };
+    for (const c of ST.categories) {
+      const first = ST.list(c.id)[0];
+      const b = h('button.md-menu-item.md-st-cat', { role: 'menuitem' });
+      const th = h('span.md-st-cat-thumb');
+      if (first) th.innerHTML = ST.thumb(first, 30, 17);
+      b.append(th, h('span.md-menu-label', c.name), h('span.md-menu-key', MD.icon('chevron-right', 12)));
+      b.addEventListener('click', () => open(c));
+      items.set(c.id, b);
+      list.append(b);
+    }
+    const menuEl = MD.popup(anchor, h('div.md-st-catpop', h('div.md-menu-header', 'Insert slide type'), list), { onClose: closePanel });
+    const c0 = ST.categories.find((c) => c.id === sel);
+    if (c0) open(c0);
+  }
+  function slidePopup(anchor, mode, only, host) {
+    const ST = MD.slideTypes;
+    const cmd = mode === 'new' ? 'slides.new' : 'slides.layout';
+    const cur = mode === 'layout' && MD.isDeck() ? MD.currentSlideClass() : null;
+    const search = h('input.md-input.md-st-search', { placeholder: 'Search slide types', spellcheck: false });
+    const body = h('div.md-st-body');
+    const draw = () => {
+      const q = search.value.trim().toLowerCase();
+      body.replaceChildren();
+      for (const c of ST.categories) {
+        if (only && c.id !== only) continue;
+        const list = ST.list(c.id).filter((t) => !q || (t.name + ' ' + c.name).toLowerCase().includes(q));
+        if (!list.length) continue;
+        const grid = h('div.md-st-grid');
+        for (const t of list) {
+          const tile = h('button.md-st-tile' + (cur !== null && t.cls === cur ? '.on' : ''), { title: t.name + (t.user ? ' (your own — right-click to replace, move or remove)' : '') });
+          tile.innerHTML = ST.thumb(t, 92, 52);
+          tile.append(h('span.md-st-name', t.name.replace(/^(Cover|Comparison|Process|Timeline|Grid 3×2|Grid 2×2|Big numbers?): /, '')));
+          tile.addEventListener('click', () => { MD.closeMenu(); MD.run(cmd, { layout: t.id }); });
+          if (t.user) tile.addEventListener('contextmenu', (e) => { e.preventDefault(); ST.menu(t.id, { x: e.clientX, y: e.clientY }, () => (host ? categoryMenu(anchor, only) : slidePopup(anchor, mode, only))); });
+          grid.append(tile);
+        }
+        if (!only) body.append(h('div.md-menu-header', c.name));
+        body.append(grid);
+      }
+      if (!body.children.length) body.append(h('p.md-hint', only === 'mine' ? 'No slide types of your own yet. Save a slide with “Save this slide as a slide type…” and pick this group.' : 'No slide type matches “' + search.value + '”.'));
+    };
+    search.addEventListener('input', draw);
+    draw();
+    const save = h('button.md-menu-item', h('span.md-menu-label', 'Save this slide as a slide type…'));
+    save.addEventListener('click', () => { MD.closeMenu(); MD.run('slides.saveType', { group: only || undefined }); });
+    const where = ST.dir ? h('p.md-hint.md-st-dir', 'Your own slide types are files in ' + ST.dir) : null;
+    const title = only ? (ST.categories.find((c) => c.id === only) || {}).name : (mode === 'new' ? 'Insert slide type' : 'Slide Layout');
+    const content = h('div.md-st-pop' + (only ? '.one' : ''), h('div.md-menu-header', title), only ? null : search, body, h('div.md-menu-sep'), save, where);
+    if (host) {
+      // beside the list of groups, level with the chosen group
+      closePanel();
+      const el = h('div.md-popup.md-menu.md-submenu.md-rb-popup.md-st-popup', content);
+      document.getElementById('md-menu-root').append(el);
+      const m = host.menu.getBoundingClientRect(), r = host.item.getBoundingClientRect(), w = el.getBoundingClientRect();
+      let x = m.right + 4;
+      if (x + w.width > innerWidth - 8) x = Math.max(8, m.left - w.width - 4);
+      el.style.left = x + 'px';
+      el.style.top = Math.max(8, Math.min(r.top - 8, innerHeight - w.height - 8)) + 'px';
+      stPanel = el;
+      return;
+    }
+    MD.popup(anchor, content, { cls: 'md-rb-popup md-st-popup' });
+    if (!only) setTimeout(() => search.focus(), 30);
+  }
+  function themePopup(anchor) {
+    const deck = MD.isDeck();
+    const cur = MD.currentTheme();
+    const grid = h('div.md-theme-grid');
+    for (const t of MD.themes.filter((x) => !x.hidden && (deck ? x.kind === 'deck' : x.kind === 'document'))) {
+      const b = h('button.md-theme-tile' + (t.id === cur ? '.on' : ''), { title: t.name },
+        h('span.md-theme-preview', { style: { background: t.kind === 'deck' ? t.colors[0] : '#fff', fontFamily: t.head || '"' + t.font + '", sans-serif' } },
+          h('span.md-theme-aa', { style: { color: t.kind === 'deck' ? t.colors[2] : t.dk2 || t.colors[0] } }, 'Aa'), bars(t.colors.slice(0, 6))),
+        h('span.md-theme-name', t.name));
+      b.addEventListener('click', () => { MD.closeMenu(); MD.run('design.theme', { id: t.id }); });
+      grid.append(b);
+    }
+    MD.popup(anchor, h('div.md-theme-pop', h('div.md-menu-header', deck ? 'Slide themes' : 'Themes'), grid));
+  }
+  function colorSchemePopup(anchor) {
+    const cur = E.frontMatter().colors || 'theme';
+    const theme = MD.themes.find((t) => t.id === MD.currentTheme());
+    const list = h('div.md-scheme-list');
+    const row = (id, name, colors) => {
+      const b = h('button.md-menu-item.md-scheme' + (id === cur ? '.on' : ''), { title: name }, h('span.md-scheme-bars', ...colors.map((c) => h('i', { style: { background: c } }))), h('span.md-menu-label', name));
+      b.addEventListener('click', () => { MD.closeMenu(); MD.run('design.colors', { id }); });
+      return b;
+    };
+    if (theme && theme.dk2) list.append(row('theme', 'Theme colors', [theme.dk2, '#EEEEEE', ...theme.colors]));
+    for (const c of MD.colorSchemes) list.append(row(c.id, c.name, c.colors));
+    MD.popup(anchor, h('div', h('div.md-menu-header', 'Colors'), list));
+  }
+
+  let pageColorAnchor = null;
+  /** The colour picker of the page colour for a scope (document, page or a section). */
+  /** The colour dropdown of the page colour for a dialog: `onPick('none' | '#RRGGBB')`. */
+  MD.pageColorDropdown = (anchor, onPick) => colorPicker(anchor, 'pageColor', { onPick });
+  MD.pageColorPicker = (scope) => colorPicker(pageColorAnchor || document.body, 'pageColor', { scope });
+  function colorPicker(anchor, kind, extra) {
     const P = PICKERS[kind];
-    const pick = (color) => { MD.closeMenu(); MD.run(P.cmd, { color }); };
+    // `extra.onPick`: the caller wants the colour (a dialog), nothing is applied to the document
+    const go = (color) => (extra && extra.onPick ? extra.onPick(color) : MD.run(P.cmd, { color, ...extra }));
+    const pick = (color) => { MD.closeMenu(); go(color); };
     const swatch = (c, title) => {
       const b = h('button.md-swatch', { title: title || c, style: { background: c }, dataset: { color: c } });
       b.addEventListener('click', () => pick(c));
@@ -245,7 +383,7 @@
     };
     const addCustom = (c) => { const list = (MD.pref('customColors') || []).filter((x) => x.toLowerCase() !== c.toLowerCase()); list.unshift(c); MD.setPref('customColors', list.slice(0, 20)); };
     drawCustom();
-    const apply = (c) => { c = c.toUpperCase(); addCustom(c); MD.run(P.cmd, { color: c }); };
+    const apply = (c) => { c = c.toUpperCase(); addCustom(c); go(c); };
     // custom colour: the web view of macOS and Linux has no system colour window, so Glyphra draws its own
     const more = h('button.md-menu-item', MD.icon('palette', 18), h('span.md-menu-label', 'Custom color…'));
     more.addEventListener('click', async () => {
@@ -280,16 +418,16 @@
     return {
       family: MD.plainFontName(st.get('font-family')) || base.family,
       size: own ? own.replace(/\s*pt$/, '').replace(/px$/, (m) => m) : base.size,
-      docMain: clean(fm.mainfont), docMono: clean(fm.monofont), docSize: String(fm.fontsize || '').replace(/\s*pt$/, ''),
+      docMain: clean(fm.mainfont), docMono: clean(fm.monofont), docSize: String(fm.fontsize || '').replace(/\s*pt$/, ''), docMonoSize: String(fm.monofontsize || '').replace(/\s*pt$/, ''),
       _pt: pt,
     };
   }
   /** The font and size (points) of the kind of text at the cursor, read from the rendered document. */
-  function docLook() {
+  function docLook(bodyOnly) {
     const root = document.getElementById('ml-content');
     if (!root) return { family: '', size: '' };
     let el = root;
-    try {
+    if (!bodyOnly) try {
       const lvl = E.currentHeading();
       if (lvl) el = root.querySelector('h' + lvl) || root;
       else if (E.activeFormats().has('code')) el = root.querySelector('code') || root;
@@ -331,7 +469,8 @@
     fontSize: { family: false, title: 'Font size (points)', placeholder: '—', state: 'size' },
     docMain: { family: true, title: 'Body font of the document (mainfont)', placeholder: 'Theme font', state: 'docMain', cmd: 'design.mainfont' },
     docMono: { family: true, mono: true, title: 'Code font of the document (monofont)', placeholder: 'Theme code font', state: 'docMono', cmd: 'design.monofont' },
-    docSize: { family: false, title: 'Font size of the document (fontsize)', placeholder: 'Theme', state: 'docSize', cmd: 'design.fontsize' },
+    docSize: { family: false, title: 'Body font size of the document (fontsize)', placeholder: 'Theme', state: 'docSize', cmd: 'design.fontsize' },
+    docMonoSize: { family: false, title: 'Code font size of the document (monofontsize)', placeholder: 'Theme', state: 'docMonoSize', cmd: 'design.monosize' },
   };
   function fontBox(kind) {
     const B = BOX[kind];
@@ -370,13 +509,16 @@
   async function fontList(anchor, filter, apply, mono) {
     let fonts = await MD.fonts();
     // code fonts: fixed-width fonts first, then sans-serif fonts
-    if (mono) fonts = [...fonts.filter((f) => f.mono), ...fonts.filter((f) => !f.mono && f.sans)];
+    if (mono) fonts = fonts.filter((f) => f.mono);
     const q = (filter || '').trim().toLowerCase();
     const recent = mono ? [] : (MD.pref('recentFonts') || []).filter((f) => !q || f.toLowerCase().includes(q));
     const all = fonts.filter((f) => !q || f.family.toLowerCase().includes(q));
+    const iconOf = (fam) => { const f = fonts.find((x) => x.family === fam); return f && f.icon ? f.icon : 'Aa'; };
     const item = (fam, sub) => {
+      const st = { fontFamily: fam ? '"' + fam + '", system-ui' : null };
       const b = h('button.md-menu-item.md-font-item', { dataset: { family: fam }, title: fam },
-        h('span.md-font-sample', { style: { fontFamily: fam ? '"' + fam + '", system-ui' : null } }, fam || 'Theme font'), sub ? h('small', sub) : null);
+        h('span.md-font-icon', { style: st }, fam ? iconOf(fam) : 'Aa'),
+        h('span.md-font-sample', { style: st }, fam || 'Theme font'), sub ? h('small', sub) : null);
       b.addEventListener('mousedown', (e) => e.preventDefault());
       b.addEventListener('click', () => apply(fam));
       return b;
@@ -387,9 +529,7 @@
     const header = (t) => h('div.md-menu-header', t);
     if (!all.length) list.append(header(fonts.length ? 'No font matches “' + filter + '”' : 'Loading fonts…'));
     else if (mono) {
-      const fixed = all.filter((f) => f.mono), sans = all.filter((f) => !f.mono);
-      if (fixed.length) list.append(header('Fixed width (' + fixed.length + ')'), ...fixed.map((f) => item(f.family)));
-      if (sans.length) list.append(header('Sans serif (' + sans.length + ')'), ...sans.map((f) => item(f.family)));
+      list.append(header('Fixed width (' + all.length + ')'), ...all.map((f) => item(f.family)));
     } else {
       list.append(header('All fonts (' + all.length + ')'));
       for (const f of all) list.append(item(f.family, f.mono ? 'fixed width' : ''));
@@ -413,7 +553,7 @@
   }
   /** Shows the font and size at the cursor in the boxes (not while one is being typed in). */
   function refreshFontBoxes(force) {
-    const boxes = document.querySelectorAll('#md-ribbon [data-fontbox]');
+    const boxes = document.querySelectorAll('#md-ribbon [data-fontbox], .md-rb-popup [data-fontbox]');
     if (!boxes.length) return;
     const fs = fontState();
     for (const b of boxes) {
@@ -421,6 +561,18 @@
       const B = BOX[b.dataset.fontbox];
       b.value = fs[B.state] || '';
       if (B.family) b.style.fontFamily = b.value ? '"' + b.value + '", system-ui' : '';
+    }
+    // the boxes of the document's own fonts say what the theme gives when nothing is set: the font and size of the result
+    const look = docLook(true);
+    const code = document.querySelector('#ml-content code');
+    const mono = code ? getComputedStyle(code) : null;
+    for (const b of document.querySelectorAll('#md-ribbon [data-fontbox^="doc"], .md-rb-popup [data-fontbox^="doc"]')) {
+      const k = b.dataset.fontbox;
+      if (b.value) continue;
+      if (k === 'docMain' && look.family) b.placeholder = look.family;
+      else if (k === 'docSize' && look.size) b.placeholder = look.size;
+      else if (k === 'docMono' && mono) b.placeholder = realFontName(mono.fontFamily);
+      else if (k === 'docMonoSize' && mono) b.placeholder = String(Math.round(parseFloat(mono.fontSize) * 0.75 * 10) / 10).replace(/\.0$/, '');
     }
     const hl = document.querySelector('#md-ribbon [data-cmd="format.highlight"]');
     if (hl) hl.style.setProperty('--swatch', MD.pref('highlightColor') || 'yellow');
@@ -452,12 +604,24 @@
       { label: 'Editing', items: [L('edit.findReplace')] },
     ] },
     { id: 'insert', label: 'Insert', groups: [
-      { label: 'Pages', items: [L('insert.pagebreak')] },
+      { label: 'Pages', items: [L('insert.pagebreak', { label: 'Page break' })] },
       { label: 'Tables', items: [L('insert.table', { menu: 'table', dropOnly: true })] },
       { label: 'Illustrations', items: [L('insert.picture', { label: 'Image', menu: 'image', dropOnly: true }), L('insert.diagram', { menu: 'diagram' }), L('insert.chart', { menu: 'chart' }), L('insert.smartart', { menu: 'smartart' }), { col: [s('insert.video', { label: 'Media', menu: 'media', dropOnly: true }), s('insert.molecule', { label: 'Chemistry', menu: 'chem', dropOnly: true }), s('insert.import', { label: 'Include file', menu: 'include' })] }] },
       { label: 'Links', items: [L('insert.link'), { col: [s('insert.footnote'), s('insert.details', { label: 'Collapsible' })] }] },
       { label: 'Blocks', items: [L('insert.callout', { menu: 'callout' }), L('insert.code', { menu: 'code' }), L('insert.math', { menu: 'math' })] },
       { label: 'Text', items: [{ col: [s('insert.date', { menu: 'date', dropOnly: true }), s('insert.emoji'), s('insert.symbol')] }] },
+    ] },
+    { id: 'design', label: 'Design', groups: [
+      { label: 'Pages', items: [L('design.pages', { label: 'Pages', icon: 'cover', menu: 'pages', dropOnly: true })] },
+      { label: 'Themes and Styles', items: [L('design.themes', { label: 'Themes', menu: 'themes', dropOnly: true }), { gallery: 'styleSets' }] },
+      { label: 'Page background', items: [L('design.pageColor', { menu: 'pageColor', dropOnly: true, label: 'Color' }), L('design.watermark', { menu: 'watermark', dropOnly: true })] },
+      { label: 'Layout', items: [L('design.headerFooter', { menu: 'headerFooter', dropOnly: true, label: 'Header & Footer' }), { col: [s('design.paper', { menu: 'paper', dropOnly: true, label: 'Size' }), s('design.orientation', { menu: 'orientation', dropOnly: true }), s('design.margins', { menu: 'margins', dropOnly: true })] }] },
+    ] },
+    { id: 'slides', label: 'Slides', groups: [
+      { label: 'Slides', items: [L('slides.new', { label: 'New slide' }), L('slides.layout', { label: 'Insert slide type', tip: 'Insert slide type', menu: 'layout', dropOnly: true }), { col: [s('slides.duplicate'), s('slides.delete'), s('slides.notes')] }, { col: [s('slides.up'), s('slides.down'), s('slides.background', { label: 'Background' })] }] },
+      { label: 'Slide themes', items: [{ gallery: 'deckThemes' }] },
+      { label: 'Start slide show', items: [L('slides.present'), L('slides.presentCurrent')] },
+      { label: 'Outline', items: [L('slides.fromHeadings')] },
     ] },
     { id: 'references', label: 'References', groups: [
       { label: 'Table of Contents', items: [L('ref.toc', { label: 'Table of Contents', menu: 'toc', dropOnly: true }), { col: [s('ref.tocText', { label: 'Add Text', menu: 'addText', dropOnly: true }), s('ref.tocUpdate', { label: 'Update Table', menu: 'updateToc', dropOnly: true }), s('ref.tocDelete', { label: 'Delete Table' })] }] },
@@ -466,27 +630,13 @@
       { label: 'Footnote and Endnote', items: [L('insert.footnote', { label: 'Footnote', menu: 'footnote', dropOnly: true }), L('ref.endnote', { label: 'Endnote', menu: 'endnote', dropOnly: true }), L('ref.noteOptions', { label: 'Note options' }), L('ref.crossref', { label: 'Cross-reference' })] },
       { label: 'Citations', items: [{ col: [s('ref.insertCitation', { label: 'Insert citation', menu: 'cite', dropOnly: true }), s('ref.citations', { label: 'Citations' })] }, { col: [s('ref.style', { label: 'Style', menu: 'style', dropOnly: true }), s('ref.bibliography', { label: 'Bibliography' })] }] },
     ] },
-    { id: 'design', label: 'Design', groups: [
-      { label: 'Pages', items: [L('insert.cover')] },
-      { label: 'Document themes', items: [{ gallery: 'themes' }] },
-      { label: 'Document fonts', items: [{ widget: 'docFonts' }] },
-      { label: 'Page setup', items: [{ col: [s('design.paper', { menu: 'paper', dropOnly: true, label: 'Size' }), s('design.orientation', { menu: 'orientation', dropOnly: true }), s('design.margins', { menu: 'margins', dropOnly: true })] }] },
-      { label: 'Page background', items: [L('design.watermark', { menu: 'watermark', dropOnly: true })] },
-      { label: 'Formatting', items: [{ col: [s('design.numbered'), s('design.justify')] }] },
-    ] },
-    { id: 'slides', label: 'Slides', groups: [
-      { label: 'Slides', items: [L('slides.new', { menu: 'newSlide' }), { gallery: 'layouts' }, { col: [s('slides.duplicate'), s('slides.delete'), s('slides.notes')] }, { col: [s('slides.up'), s('slides.down'), s('slides.background', { label: 'Background' })] }] },
-      { label: 'Slide themes', items: [{ gallery: 'deckThemes' }] },
-      { label: 'Start slide show', items: [L('slides.present'), L('slides.presentCurrent')] },
-      { label: 'Outline', items: [L('slides.fromHeadings')] },
-    ] },
     { id: 'review', label: 'Review', groups: [
       { label: 'Proofing', items: [L('review.spelling', { label: 'Spelling' }), L('review.wordcount')] },
       { label: 'Accessibility', items: [L('review.accessibility')] },
       { label: 'Structure', items: [L('review.outline'), { col: [s('table.format'), s('edit.goto')] }] },
     ] },
     { id: 'view', label: 'View', groups: [
-      { label: 'Views', items: [L('view.write'), L('view.split'), L('view.read'), L('slides.present', { label: 'Present', menu: 'present' })] },
+      { label: 'Views', items: [L('view.write'), L('view.split'), L('view.read'), L('view.page'), L('view.booklet'), L('view.slides'), L('view.notes'), L('slides.present', { label: 'Present', menu: 'present' })] },
       { label: 'Show', items: [{ col: [s('view.nav'), s('view.lineNumbers'), s('view.wrap')] }, { col: [s('view.sync'), s('review.spelling', { label: 'Spelling' }), s('view.focus', { label: 'Focus mode' })] }] },
       { label: 'Zoom', items: [L('view.zoomReset'), { col: [s('view.zoomIn'), s('view.zoomOut'), s('view.pageWidth')] }] },
       { label: 'Interface', items: [{ col: [s('view.light'), s('view.dark'), s('view.system')] }, L('view.darkPage')] },
@@ -544,6 +694,25 @@
     return b;
   }
 
+  const styleSig = () => { const fm = E.frontMatter(); return [MD.currentTheme(), fm.colors || '', (fm.styles || '').toLowerCase()].join('|'); };
+  /** The style set tiles show the look of the theme, colours and fonts the document has now. */
+  function refreshStyleTiles() {
+    const sg = ribbon.querySelector('.md-gallery-styleSets');
+    if (!sg || sg.dataset.sig === styleSig()) return;
+    sg.dataset.sig = styleSig();
+    sg.querySelectorAll('.md-sty-tile').forEach((t) => t.remove());
+    for (const st of MD.styleSets.filter((x) => !x.hidden)) sg._more.before(styleTile(st));
+    fitRibbon();
+  }
+  function styleTile(st) {
+    const theme = 'theme-' + (MD.themes.some((t) => t.id === MD.currentTheme() && t.kind === 'document') ? MD.currentTheme() : 'office');
+    const fm = E.frontMatter();
+    const pal = fm.colors ? ' pal-' + fm.colors : '';
+    const on = (fm.styles || 'default').toLowerCase() === st.id;
+    return h('button.md-sty-tile' + (on ? '.on' : ''), { dataset: { cmd: 'design.styles', args: JSON.stringify({ id: st.id }) }, title: st.name + ' style set' },
+      h('div.markdown-body.md-sty-sample.' + theme + pal + (st.id === 'default' ? '' : '.style-' + st.id), h('div.ml-title', 'Title'), h('h1', 'Heading 1'), h('p', 'Body text in this style set looks like this.')));
+  }
+
   function gallery(kind) {
     const g = h('div.md-gallery.md-gallery-' + kind, { dataset: { gallery: kind } });
     if (kind !== 'styles') g.addEventListener('wheel', (e) => { if (e.deltaY && !e.deltaX) { g.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
@@ -565,8 +734,21 @@
       });
       for (const [cmd, name, tag] of styles) g.append(h('button.md-style-tile.md-st-' + tag, { dataset: { cmd }, title: name + (MD.command(cmd).key ? ' (' + MD.keyLabel(MD.command(cmd).key) + ')' : '') }, h('span.md-style-sample', tag === 'c' ? 'AaBb' : 'AaBbCc'), h('span.md-style-name', name)));
       g.append(more);
+    } else if (kind === 'styleSets') {
+      // the built-in style sets (Title, Heading 1 and body text in the colours of the document); the rest are behind the arrow
+      g.dataset.sig = styleSig();
+      for (const st of MD.styleSets.filter((x) => !x.hidden)) g.append(styleTile(st));
+      const more = h('button.md-style-more', { title: 'More style sets' }, MD.icon('caret', 14));
+      g._more = more;
+      more.addEventListener('click', () => {
+        const cur = MD.styleSets.find((x) => x.id === ((E.frontMatter().styles || 'default').toLowerCase())) || MD.styleSets[0];
+        const grid = h('div.md-sty-grid', MD.styleSets.filter((x) => !x.hidden).map(styleTile));
+        const reset = h('button.md-menu-item', { dataset: { cmd: 'design.styles', args: JSON.stringify({ id: 'default' }) } }, h('span.md-menu-label', 'Reset to the Default Style Set'));
+        MD.popup(more, h('div.md-sty-pop', h('div.md-menu-header', 'This Document'), h('div.md-sty-grid', styleTile(cur)), h('div.md-menu-header', 'Built-In'), grid, reset), { cls: 'md-rb-popup md-sty-popup', noFocus: true });
+      });
+      g.append(more);
     } else if (kind === 'themes' || kind === 'deckThemes') {
-      const list = MD.themes.filter((t) => (kind === 'themes' ? t.kind === 'document' : t.kind === 'deck'));
+      const list = MD.themes.filter((t) => !t.hidden && (kind === 'themes' ? t.kind === 'document' : t.kind === 'deck'));
       for (const t of list) {
         const tile = h('button.md-theme-tile', { dataset: { cmd: 'design.theme', args: JSON.stringify({ id: t.id }) }, title: t.name + ' theme' },
           h('span.md-theme-preview.theme-swatch-' + t.id, { style: { background: t.kind === 'deck' ? t.colors[0] : '#fff', fontFamily: '"' + t.font + '", sans-serif' } },
@@ -575,10 +757,12 @@
           h('span.md-theme-name', t.name));
         g.append(tile);
       }
-    } else if (kind === 'layouts') {
-      for (const [id, Lay] of Object.entries(MD.slideLayouts)) {
-        if (id === 'blank' || id === 'image') continue;
-        g.append(h('button.md-layout-tile', { dataset: { cmd: 'slides.layout', args: JSON.stringify({ layout: id }) }, title: 'Layout: ' + Lay.name }, MD.icon(Lay.icon, 26), h('span', Lay.name.replace(' slide', '').replace('Title and content', 'Content').replace('Section header', 'Section').replace('Two content', 'Two columns'))));
+      if (kind === 'deckThemes') {
+        // the themes that fit; the rest are behind the arrow
+        const more = h('button.md-style-more', { title: 'More slide themes', hidden: true }, MD.icon('caret', 14));
+        g._more = more;
+        more.addEventListener('click', () => themePopup(more));
+        g.append(more);
       }
     }
     return g;
@@ -586,8 +770,8 @@
 
   // The Styles gallery shows the styles that fit; the rest are in the list after them
   function fitStyles() {
-    for (const g of ribbon.querySelectorAll('.md-gallery-styles')) {
-      const tiles = [...g.querySelectorAll('.md-style-tile')], more = g._more;
+    for (const g of ribbon.querySelectorAll('.md-gallery-styles, .md-gallery-deckThemes')) {
+      const tiles = [...g.querySelectorAll('.md-style-tile, .md-theme-tile')], more = g._more;
       tiles.forEach((t) => { t.hidden = false; });
       more.hidden = true;
       if (g.scrollWidth <= g.clientWidth + 1) continue;
@@ -599,31 +783,97 @@
   }
   addEventListener('resize', fitStyles);
 
+  /** What a group holds, built from its description. */
+  function buildContent(grp) {
+    const content = h('div.md-rb-content');
+    for (const it of grp.items) {
+      if (it.gallery) content.append(gallery(it.gallery));
+      else if (it.col) content.append(h('div.md-rb-col', it.col.map(button)));
+      else if (it.rows) content.append(h('div.md-rb-rows', it.rows.map((r) => h('div.md-rb-row', r.map((x) => (x.widget ? fontBox(x.widget) : button(x)))))));
+      else if (it.widget === 'docFonts') content.append(h('div.md-docfonts',
+        ...[['Body font', 'docMain'], ['Body size', 'docSize'], ['Code font', 'docMono'], ['Code size', 'docMonoSize']].map(([l, k]) => h('label.md-docfonts-line', h('span', l), fontBox(k)))));
+      else content.append(button(it));
+    }
+    return content;
+  }
+  /** The icon of a group that is shrunk to one button: its first command's. */
+  function groupIcon(grp) {
+    for (const it of grp.items) {
+      const first = it.col ? it.col[0] : it.rows ? it.rows[0] && it.rows[0][0] : it;
+      if (first && first.cmd) return first.icon || (MD.command(first.cmd) && MD.command(first.cmd).icon) || 'more';
+      if (it.gallery) return it.gallery === 'styleSets' || it.gallery === 'styles' ? 'heading' : 'palette';
+    }
+    return 'more';
+  }
+  let groups = [];
+
+  /**
+   * Fits the ribbon to the window. A gallery of style sets grows as far as there is room (down to 3 sets); then
+   * the groups, last first, shrink to one button with a drop-down; then the gallery shrinks further.
+   * Nothing is ever cut off.
+   */
+  function fitRibbon() {
+    const body = ribbon.querySelector('.md-rb-body');
+    if (!body || !ribbon.clientWidth) return;
+    for (const g of groups) if (g.collapsed) { g.btn.replaceWith(g.full); g.el.classList.remove('md-rb-collapsed'); g.collapsed = false; }
+    const sg = ribbon.querySelector('.md-gallery-styleSets');
+    const tiles = sg ? [...sg.querySelectorAll('.md-sty-tile')] : [];
+    const setN = (n) => tiles.forEach((t, i) => { t.hidden = i >= n; });
+    const over = () => ribbon.scrollWidth > ribbon.clientWidth + 1;
+    let n = tiles.length;
+    setN(n);
+    while (sg && over() && n > 3) setN(--n);
+    const collapse = (g) => {
+      const btn = h('button.md-rb.md-rb-large.md-rb-collapse', { title: g.grp.label, dataset: { collapse: String(groups.indexOf(g)) } },
+        MD.icon(groupIcon(g.grp), 30), h('span.md-rb-label', g.grp.label, h('span.md-caret', MD.icon('caret', 12))));
+      g.full.replaceWith(btn);
+      g.btn = btn; g.collapsed = true; g.el.classList.add('md-rb-collapsed');
+      MDIcons.fill(btn);
+    };
+    const withGallery = (g) => g.full.querySelector('.md-gallery-styleSets');
+    for (const g of [...groups].reverse()) { if (!over()) break; if (!withGallery(g)) collapse(g); }
+    while (sg && over() && n > 1) setN(--n);
+    // the room the shrunk groups left is for more style sets again
+    while (sg && !over() && n < tiles.length) { setN(n + 1); if (over()) { setN(n); break; } n++; }
+    if (over()) for (const g of [...groups].reverse()) { if (!over()) break; if (!g.collapsed) collapse(g); }
+    refresh();
+  }
+  let fitTimer = 0;
+  addEventListener('resize', () => { cancelAnimationFrame(fitTimer); fitTimer = requestAnimationFrame(fitRibbon); });
+
   function renderTab(id) {
     const tab = id === 'file' ? FILE_TAB : (TABS.find((t) => t.id === id) || TABS[0]);
     const body = h('div.md-rb-body');
+    groups = [];
     for (const grp of tab.groups) {
       if (grp.embeddedOnly && !document.documentElement.classList.contains('md-embedded')) continue;
-      const content = h('div.md-rb-content');
-      for (const it of grp.items) {
-        if (it.gallery) content.append(gallery(it.gallery));
-        else if (it.col) content.append(h('div.md-rb-col', it.col.map(button)));
-        else if (it.rows) content.append(h('div.md-rb-rows', it.rows.map((r) => h('div.md-rb-row', r.map((x) => (x.widget ? fontBox(x.widget) : button(x)))))));
-        else if (it.widget === 'docFonts') content.append(h('div.md-docfonts',
-          ...[['Body', 'docMain'], ['Code', 'docMono'], ['Size', 'docSize']].map(([l, k]) => h('label.md-docfonts-line', h('span', l), fontBox(k)))));
-        else content.append(button(it));
-      }
-      body.append(h('div.md-rb-group' + (grp.cls ? '.' + grp.cls : ''), content, h('div.md-rb-glabel', grp.label)));
+      const full = buildContent(grp);
+      const el = h('div.md-rb-group' + (grp.cls ? '.' + grp.cls : ''), full, h('div.md-rb-glabel', grp.label));
+      groups.push({ grp, el, full, collapsed: false });
+      body.append(el);
     }
     ribbon.replaceChildren(body);
     MDIcons.fill(ribbon);
     fitStyles();
     refresh();
+    fitRibbon();
+    fitStyles();
   }
 
+  /** Tabs that do not fit the kind of file in focus: Slides only for a presentation, Design not for a spreadsheet. */
+  function tabOff(id) {
+    if (!(MD.doc && MD.doc.open)) return false;
+    const m = /\.([a-z0-9]+)$/i.exec(MD.doc.name || MD.doc.path || '');
+    const ext = m ? m[1].toLowerCase() : '';
+    // by the kind of file: standard markdown has both tabs, a document or a spreadsheet no Slides, a presentation no Design
+    if (ext === 'md' || ext === 'mdt') return false;
+    let kind = { mdd: 'doc', mtd: 'doc', mds: 'sheet', mts: 'sheet', mdp: 'deck', mtp: 'deck' }[ext];
+    if (!kind) { const fam = MD.family(); kind = fam === 'presentation' ? 'deck' : fam === 'spreadsheet' ? 'sheet' : 'doc'; }
+    return (id === 'slides' && kind !== 'deck') || (id === 'design' && kind === 'deck');
+  }
   function renderTabs() {
     tabsEl.replaceChildren(...TABS.filter((t) => !t.contextual || contextualVisible(t)).map((t) =>
-      h('button.md-tab', { role: 'tab', class: (t.id === current ? 'on' : '') + (t.contextual ? ' md-tab-ctx' : ''), dataset: { tab: t.id } }, t.label)));
+      h('button.md-tab', { role: 'tab', disabled: tabOff(t.id), class: (t.id === current ? 'on' : '') + (t.contextual ? ' md-tab-ctx' : '') + (tabOff(t.id) ? ' md-tab-off' : ''), dataset: { tab: t.id } }, t.label)));
   }
   function contextualVisible(t) { return t.id === 'table' && tableActive; }
   let tableActive = false;
@@ -641,7 +891,7 @@
 
   tabsEl.addEventListener('click', (e) => {
     const b = e.target.closest('[data-tab]');
-    if (!b) return;
+    if (!b || b.disabled) return;
     if (MD.backstageOpen()) MD.closeBackstage();
     MD.selectTab(b.dataset.tab);
   });
@@ -656,13 +906,24 @@
       if (m) { const items = m(arrow); if (items) MD.menu(arrow, items); }
       return;
     }
+    const col = e.target.closest('[data-collapse]');
+    if (col) {
+      // a group shrunk to one button: its items in a popup
+      const g = groups[+col.dataset.collapse];
+      const pop = h('div.md-rb-content.md-rb-pop', ...buildContent(g.grp).childNodes);
+      MD.popup(col, pop, { cls: 'md-rb-popup', noFocus: true });
+      refresh();
+      return;
+    }
     const el = e.target.closest('[data-cmd]');
     if (!el || el.disabled) return;
-    if (el.closest('.md-menu')) return; // menus handle their own clicks
+    if (el.closest('.md-menu') && !el.closest('.md-rb-popup')) return; // menus handle their own clicks
     e.preventDefault();
     const args = el.dataset.args ? JSON.parse(el.dataset.args) : undefined;
     const withAnchor = args ? Object.assign({ anchor: el }, args) : { anchor: el };
+    const fromPopup = !!el.closest('.md-rb-popup');
     MD.run(el.dataset.cmd, el.dataset.args ? withAnchor : (['insert.emoji', 'insert.symbol', 'slides.background', 'insert.date'].includes(el.dataset.cmd) ? { anchor: el } : undefined));
+    if (fromPopup) setTimeout(() => { if (document.querySelector('.md-rb-popup')) MD.closeMenu(); }, 150);
     if (peek && el.closest('#md-ribbon')) { peek = false; document.body.classList.remove('md-ribbon-peek'); }
   });
   document.addEventListener('mousedown', (e) => {
@@ -675,17 +936,34 @@
     MD.updateFormatState();
     const wasTable = tableActive;
     tableActive = E.inTable();
-    if (wasTable !== tableActive) { renderTabs(); if (!tableActive && current === 'table') MD.selectTab('home'); }
-    for (const el of document.querySelectorAll('#md-ribbon [data-cmd], #md-status [data-cmd]')) {
+    const offNow = [...tabsEl.querySelectorAll('.md-tab-off')].map((b) => b.dataset.tab).join();
+    const offWant = TABS.filter((t) => tabOff(t.id)).map((t) => t.id).join();
+    if (wasTable !== tableActive || offNow !== offWant) {
+      renderTabs();
+      if (!tableActive && current === 'table') MD.selectTab('home');
+      else if (tabOff(current) && ML.lastState) MD.selectTab('home');
+    }
+    const deck = MD.isDeck();
+    for (const el of document.querySelectorAll('#md-ribbon [data-cmd], .md-rb-popup [data-cmd], #md-status [data-cmd], #md-tabstrip [data-cmd]')) {
       const c = MD.command(el.dataset.cmd);
       if (!c) continue;
+      // some commands exist for documents only (pages, booklet) or for presentations only (slides, present)
+      if (c.only) (el.closest('.md-split-btn') || el).hidden = (c.only === 'deck') !== deck;
       const args = el.dataset.args ? JSON.parse(el.dataset.args) : undefined;
       if (c.checked) el.classList.toggle('on', !!c.checked(args));
       if (c.enabled) el.disabled = !c.enabled();
     }
     refreshFontBoxes();
+    refreshStyleTiles();
   }
-  MD.refreshRibbon = () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(refresh, 60); };
+  // the ribbon follows the rendered document: theme, colours, fonts
+  {
+    const content = document.getElementById('ml-content');
+    let t = 0;
+    const later = () => { clearTimeout(t); t = setTimeout(() => { try { refreshStyleTiles(); refreshFontBoxes(); } catch (e) { /* no ribbon yet */ } }, 120); };
+    if (content) new MutationObserver(later).observe(content, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style'] });
+  }
+  MD.refreshRibbon = () => { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => { try { MD.syncViews && MD.syncViews(); } catch (e) { /* no document yet */ } refresh(); }, 60); };
 
   // ------------------------------------------------------------------ command search (Alt+Q)
   const search = document.getElementById('md-search');

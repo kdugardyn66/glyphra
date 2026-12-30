@@ -3,21 +3,29 @@
  * type choices here are mdcraft's own. Used by the app, printing and HTML export. */
 
 /* ================================================================== page view */
-#md-page { position: relative; padding: 1px 0; }
+#md-page { position: relative; padding: 1px 0; transform: scale(var(--zs, 1)); transform-origin: 0 0; width: calc(100% / var(--zs, 1)); }
 #md-page.md-page-doc { --page-w: 794px; --page-h: 1123px; }
-#md-page.md-page-doc.paper-letter, #md-page.md-page-doc.paper-legal { --page-w: 816px; --page-h: 1056px; }
-#md-page.md-page-doc.paper-legal { --page-h: 1344px; }
+/* the paper sizes (96 px per inch), portrait and landscape; the app also sets --page-w and --page-h itself */
+#md-page.md-page-doc.paper-a3 { --page-w: 1123px; --page-h: 1587px; }
+#md-page.md-page-doc.paper-tabloid, #md-page.md-page-doc.paper-ledger { --page-w: 1056px; --page-h: 1632px; }
+#md-page.md-page-doc.paper-legal { --page-w: 816px; --page-h: 1344px; }
+#md-page.md-page-doc.paper-letter { --page-w: 816px; --page-h: 1056px; }
 #md-page.md-page-doc.paper-a5 { --page-w: 559px; --page-h: 794px; }
 #md-page.md-page-doc.md-landscape { --page-w: 1123px; --page-h: 794px; }
+#md-page.md-page-doc.paper-a3.md-landscape { --page-w: 1587px; --page-h: 1123px; }
+#md-page.md-page-doc.paper-tabloid.md-landscape, #md-page.md-page-doc.paper-ledger.md-landscape { --page-w: 1632px; --page-h: 1056px; }
+#md-page.md-page-doc.paper-legal.md-landscape { --page-w: 1344px; --page-h: 816px; }
 #md-page.md-page-doc.paper-letter.md-landscape { --page-w: 1056px; --page-h: 816px; }
+#md-page.md-page-doc.paper-a5.md-landscape { --page-w: 794px; --page-h: 559px; }
 #md-page.md-page-doc > .markdown-body {
-  width: calc(var(--page-w) * var(--zoom, 1)); max-width: calc(100% - 32px); min-height: calc(var(--page-h) * var(--zoom, 1));
-  margin: 24px auto 48px; padding: calc(76px * var(--zoom, 1)) calc(86px * var(--zoom, 1)) calc(96px * var(--zoom, 1));
+  width: calc(var(--page-w) * var(--zoom, 1)); max-width: none; min-height: calc(var(--page-h) * var(--zoom, 1));
+  margin: 24px auto 48px; padding: calc(96px * var(--zoom, 1));
   box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 6px 22px rgba(0,0,0,.10); border-radius: 1px;
 }
-#md-page.md-page-doc > .markdown-body.margins-narrow { padding: calc(48px * var(--zoom, 1)) calc(48px * var(--zoom, 1)) calc(64px * var(--zoom, 1)); }
-#md-page.md-page-doc > .markdown-body.margins-wide { padding: calc(110px * var(--zoom, 1)) calc(132px * var(--zoom, 1)); }
-#md-page.md-page-deck > .markdown-body { max-width: calc(1000px * var(--zoom, 1)); margin: 0 auto; padding: 26px 28px 40vh; background: transparent; }
+#md-page.md-page-doc > .markdown-body.margins-narrow { padding: calc(48px * var(--zoom, 1)); }
+#md-page.md-page-doc > .markdown-body.margins-wide { padding: calc(144px * var(--zoom, 1)); }
+/* like a page of a document: laid out at one size (100%) and scaled as a whole by the zoom */
+#md-page.md-page-deck > .markdown-body { width: var(--deck-w, 800px); max-width: none; margin: 0 auto; padding: 26px 28px 40vh; background: transparent; box-sizing: content-box; }
 #md-watermark { position: absolute; left: 50%; top: calc(24px + var(--page-h, 1123px) * var(--zoom, 1) / 2); transform: translate(-50%, -50%) rotate(-38deg); z-index: 3; pointer-events: none;
   font: 800 calc(118px * var(--zoom, 1)) / 1 "Inter", sans-serif; letter-spacing: .06em; color: rgba(120, 120, 120, .13); white-space: nowrap; user-select: none; }
 #md-page.md-page-deck #md-watermark { display: none; }
@@ -82,23 +90,6 @@
 .markdown-body.md-numbered h4::before { counter-increment: h4; content: counter(h2) "." counter(h3) "." counter(h4) "  "; }
 
 /* ================================================================== document themes */
-/* -- Office: clean sans, blue headings, banded tables (a business document) */
-.markdown-body.theme-office { --canvas: #fff; --fg: #262626; --fg-muted: #5f6368; --accent: #1f5d99; --link: #1a64b8; --border: #c9d3de; --border-muted: #dfe5ec; --canvas-subtle: #f3f6f9; --row-alt: #f1f6fb; --code-bg: #eef1f4;
-  --font-body: "Source Sans 3", "Segoe UI", sans-serif; --font-head: "Source Sans 3", "Segoe UI", sans-serif;
-  font-family: var(--font-body); font-size: calc(16px * var(--zoom, 1)); line-height: 1.5; }
-.markdown-body.theme-office h1, .markdown-body.theme-office h2, .markdown-body.theme-office h3, .markdown-body.theme-office h4 { font-family: var(--font-head); color: #1b4f82; border: 0; padding: 0; }
-.markdown-body.theme-office h1 { font-size: 2.1em; font-weight: 600; color: #163d63; margin: .2em 0 .5em; }
-.markdown-body.theme-office h2 { font-size: 1.45em; font-weight: 600; color: #1f5d99; margin-top: 1.3em; }
-.markdown-body.theme-office h3 { font-size: 1.15em; font-weight: 700; color: #163d63; }
-.markdown-body.theme-office h4 { font-size: 1em; font-weight: 700; font-style: italic; color: #1f5d99; }
-.markdown-body.theme-office table { border-collapse: collapse; }
-.markdown-body.theme-office table th { background: #1f5d99; color: #fff; border-color: #1f5d99; font-weight: 600; }
-.markdown-body.theme-office table td { border-color: #c9d3de; }
-.markdown-body.theme-office blockquote { border-left-color: #1f5d99; color: #3d4a57; font-style: italic; }
-.markdown-body.theme-office .cover { border-left: 10px solid #1f5d99; padding-left: 1.4em; }
-.markdown-body.theme-office .cover > h1 { color: #163d63; }
-.markdown-body.theme-office hr { height: 2px; background: #c9d3de; }
-
 /* -- Report: serif body, navy + brick red, formal tables (an annual / analysis report) */
 .markdown-body.theme-report { --canvas: #fff; --fg: #222; --fg-muted: #5a6470; --accent: #b03a2e; --link: #1d4f7a; --border: #cfd5dc; --border-muted: #e3e7ec; --canvas-subtle: #f6f4ef; --row-alt: #f7f5f0; --code-bg: #f1efe9;
   --font-body: "Source Serif 4", Georgia, serif; --font-head: "Source Sans 3", "Segoe UI", sans-serif;
@@ -198,7 +189,8 @@
 :root[data-theme="dark"] #md-watermark { color: rgba(255,255,255,.08); }
 
 /* ================================================================== slides */
-.markdown-body .ml-slide-wrap { container-type: inline-size; margin: 0 0 30px; }
+.markdown-body .ml-slide-wrap { margin: 0 0 30px; }
+.markdown-body .ml-slide-box { container-type: inline-size; }
 .markdown-body.ml-deck .ml-slide {
   --s-bg: #fff; --s-fg: #1f2937; --s-muted: #6b7280; --s-accent: #2563eb; --s-head: #111827; --s-font: "Inter", sans-serif; --s-head-font: "Inter", sans-serif;
   font-size: 2.1cqw; line-height: 1.4; padding: 5.2cqw 6.5cqw; border: 0; border-radius: 4px; justify-content: flex-start;
@@ -322,7 +314,7 @@
 /* ================================================================== printing */
 @media print {
   #md-print .markdown-body, .markdown-body.md-printing { --zoom: 1; font-size: 11pt !important; width: auto !important; max-width: none !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
-  .markdown-body.md-printing.ml-deck .ml-slide-wrap { container-type: inline-size; }
+  .markdown-body.md-printing.ml-deck .ml-slide-box { container-type: inline-size; }
   .markdown-body .ml-page-break { border: 0; margin: 0; break-after: page; }
   .markdown-body .ml-page-break::after { content: none; }
   .markdown-body .cover { min-height: 0; padding: 30vh 0 0; break-after: page; }
@@ -409,3 +401,568 @@ body > #md-watermark { position: fixed; left: 50%; top: 50%; transform: translat
 .md-ml-custom .ml-toc li.t5 > a::before { content: var(--md-tn5); }
 .md-ml-custom h6::before { content: var(--md-hn6); }
 .md-ml-custom .ml-toc li.t6 > a::before { content: var(--md-tn6); }
+
+/* ================================================================== 0.3.3 themes, colour schemes, style sets (generated; see design-data.js) */
+.markdown-body.theme-office { --dk2: #15283F; --lt2: #D5DFE5; --a1: #2E5F7F; --a2: #DA7842; --a3: #346A2E; --a4: #489CD0; --a5: #94358F; --a6: #66A542; --on-a1: #FFFFFF; --font-head: "Source Sans 3","Segoe UI",sans-serif; --font-body: "Source Sans 3","Segoe UI",sans-serif; }
+.markdown-body.theme-office2013 { --dk2: #475468; --lt2: #DCE3F2; --a1: #4F71BE; --a2: #DF8344; --a3: #A5A5A5; --a4: #F6C343; --a5: #6A9AD0; --a6: #7EAC55; --on-a1: #FFFFFF; --font-head: "Calibri","Source Sans 3","Segoe UI",sans-serif; --font-body: "Calibri","Source Sans 3","Segoe UI",sans-serif; }
+.markdown-body.theme-atlas { --dk2: #454545; --lt2: #FAD8D3; --a1: #E43A24; --a2: #EC7F36; --a3: #B2BF56; --a4: #71C2A1; --a5: #5593C0; --a6: #AA65CE; --on-a1: #FFFFFF; --font-head: "Rockwell","Roboto Slab","Source Serif 4",serif; --font-body: "Rockwell","Roboto Slab","Source Serif 4",serif; }
+.markdown-body.theme-badge { --dk2: #281B04; --lt2: #FCF0DA; --a1: #EEB648; --a2: #666A5B; --a3: #65B0B4; --a4: #92A982; --a5: #C6746C; --a6: #7D6375; --on-a1: #111111; --font-head: "Impact","Haettenschweiler","Arial Narrow Bold",sans-serif; --font-body: "Gill Sans MT","Gill Sans","Source Sans 3",sans-serif; }
+.markdown-body.theme-berlin { --dk2: #913D1D; --lt2: #F9EAD8; --a1: #E3983B; --a2: #BFB675; --a3: #67AD78; --a4: #6DA4BD; --a5: #C681F2; --a6: #EA8565; --on-a1: #FFFFFF; --font-head: "Trebuchet MS","Source Sans 3",sans-serif; --font-body: "Trebuchet MS","Source Sans 3",sans-serif; }
+.markdown-body.theme-celestial { --dk2: #1B2768; --lt2: #ECDAF1; --a1: #9F46BB; --a2: #537ACB; --a3: #65B099; --a4: #99B95C; --a5: #D4A048; --a6: #D25C4E; --on-a1: #FFFFFF; --font-head: "Calibri","Source Sans 3","Segoe UI",sans-serif; --font-body: "Calibri","Source Sans 3","Segoe UI",sans-serif; }
+.markdown-body.theme-crop { --dk2: #191B0F; --lt2: #E8E8E7; --a1: #8C8D87; --a2: #E0C276; --a3: #877C64; --a4: #93AA91; --a5: #80A1B9; --a6: #D58895; --on-a1: #FFFFFF; --font-head: "Franklin Gothic Book","Libre Franklin","Source Sans 3",sans-serif; --font-body: "Franklin Gothic Book","Libre Franklin","Source Sans 3",sans-serif; }
+.markdown-body.theme-depth { --dk2: #4B5E52; --lt2: #DFEEF1; --a1: #61ACBB; --a2: #AAE7D6; --a3: #ABCE5E; --a4: #6B8E48; --a5: #F1DF5C; --a6: #F1B445; --on-a1: #FFFFFF; --font-head: "Tw Cen MT","Source Sans 3",sans-serif; --font-body: "Tw Cen MT","Source Sans 3",sans-serif; }
+.markdown-body.theme-droplet { --dk2: #3B506F; --lt2: #DDECFA; --a1: #54A1E8; --a2: #70C8AE; --a3: #93C065; --a4: #D09F51; --a5: #C16C40; --a6: #9A61CB; --on-a1: #FFFFFF; --font-head: "Tw Cen MT","Source Sans 3",sans-serif; --font-body: "Tw Cen MT","Source Sans 3",sans-serif; }
+.markdown-body.theme-facet { --dk2: #2F3C42; --lt2: #EBF3DA; --a1: #9BC146; --a2: #679E39; --a3: #DFBB46; --a4: #D76E32; --a5: #B53D28; --a6: #8F875B; --on-a1: #111111; --font-head: "Trebuchet MS","Source Sans 3",sans-serif; --font-body: "Trebuchet MS","Source Sans 3",sans-serif; }
+.markdown-body.theme-feathered { --dk2: #121316; --lt2: #DFE0E3; --a1: #616371; --a2: #83A7A4; --a3: #B1AD92; --a4: #A68283; --a5: #D9C293; --a6: #95A188; --on-a1: #FFFFFF; --font-head: "Century Gothic","Source Sans 3",sans-serif; --font-body: "Century Gothic","Source Sans 3",sans-serif; }
+.markdown-body.theme-gallery { --dk2: #454545; --lt2: #EED5DA; --a1: #A82F45; --a2: #CD538C; --a3: #B276E9; --a4: #7560AA; --a5: #5D6EA2; --a6: #71919F; --on-a1: #FFFFFF; --font-head: "Gill Sans MT","Gill Sans","Source Sans 3",sans-serif; --font-body: "Gill Sans MT","Gill Sans","Source Sans 3",sans-serif; }
+.markdown-body.theme-headlines { --dk2: #1D1A1D; --lt2: #DEEBF0; --a1: #5C9CB4; --a2: #D68F5F; --a3: #D6B85F; --a4: #629F98; --a5: #7D5D80; --a6: #615239; --on-a1: #FFFFFF; --font-head: "Tw Cen MT","Source Sans 3",sans-serif; --font-body: "Tw Cen MT","Source Sans 3",sans-serif; }
+.markdown-body.theme-integral { --dk2: #3D5A72; --lt2: #DCEEF9; --a1: #52ABDF; --a2: #4381C1; --a3: #64CBD5; --a4: #66B899; --a5: #528758; --a6: #71A29F; --on-a1: #FFFFFF; --font-head: "Tw Cen MT","Source Sans 3",sans-serif; --font-body: "Tw Cen MT","Source Sans 3",sans-serif; }
+.markdown-body.theme-ion { --dk2: #2C5054; --lt2: #ECD4D2; --a1: #A2291F; --a2: #DA6C2F; --a3: #DFB94A; --a4: #79AB92; --a5: #5F8398; --a6: #956198; --on-a1: #FFFFFF; --font-head: "Century Gothic","Source Sans 3",sans-serif; --font-body: "Century Gothic","Source Sans 3",sans-serif; }
+.markdown-body.theme-ionboardroom { --dk2: #393157; --lt2: #EDD4E0; --a1: #A42765; --a2: #D24B70; --a3: #D46747; --a4: #DD984D; --a5: #946DEA; --a6: #C54ACA; --on-a1: #FFFFFF; --font-head: "Century Gothic","Source Sans 3",sans-serif; --font-body: "Century Gothic","Source Sans 3",sans-serif; }
+.markdown-body.theme-madison { --dk2: #222D29; --lt2: #EEF7E9; --a1: #ACD593; --a2: #7AC599; --a3: #67ABCC; --a4: #CAB865; --a5: #D89F4B; --a6: #99BFC0; --on-a1: #111111; --font-head: "Gill Sans MT","Gill Sans","Source Sans 3",sans-serif; --font-body: "Gill Sans MT","Gill Sans","Source Sans 3",sans-serif; }
+.markdown-body.theme-mainevent { --dk2: #424242; --lt2: #EED4D2; --a1: #A9271E; --a2: #A49980; --a3: #859975; --a4: #6F959E; --a5: #9577AE; --a6: #7E747A; --on-a1: #FFFFFF; --font-head: "Impact","Haettenschweiler","Arial Narrow Bold",sans-serif; --font-body: "Gill Sans MT","Gill Sans","Source Sans 3",sans-serif; }
+.markdown-body.theme-mesh { --dk2: #383D45; --lt2: #E2E2E2; --a1: #6F6F6F; --a2: #BFBFA8; --a3: #DAD18E; --a4: #E1C16E; --a5: #DFA34E; --a6: #C37641; --on-a1: #FFFFFF; --font-head: "Century Gothic","Source Sans 3",sans-serif; --font-body: "Century Gothic","Source Sans 3",sans-serif; }
+.markdown-body.theme-organic { --dk2: #212121; --lt2: #E7EBD8; --a1: #87993E; --a2: #569573; --a3: #4E6F99; --a4: #964338; --a5: #CC7D3C; --a6: #D7B556; --on-a1: #FFFFFF; --font-head: "Garamond","EB Garamond","Source Serif 4",Georgia,serif; --font-body: "Garamond","EB Garamond","Source Serif 4",Georgia,serif; }
+.markdown-body.theme-parallax { --dk2: #212121; --lt2: #DEEEFA; --a1: #58AAE7; --a2: #8FC15F; --a3: #D8A051; --a4: #C65443; --a5: #C65286; --a6: #9D69DA; --on-a1: #FFFFFF; --font-head: "Gill Sans MT","Gill Sans","Source Sans 3",sans-serif; --font-body: "Gill Sans MT","Gill Sans","Source Sans 3",sans-serif; }
+.markdown-body.theme-parcel { --dk2: #4C5356; --lt2: #FBEDD9; --a1: #EAA641; --a2: #9FAFB4; --a3: #BC6C3E; --a4: #9EA386; --a5: #857A60; --a6: #9F988D; --on-a1: #111111; --font-head: "Gill Sans MT","Gill Sans","Source Sans 3",sans-serif; --font-body: "Gill Sans MT","Gill Sans","Source Sans 3",sans-serif; }
+.markdown-body.theme-retrospect { --dk2: #667055; --lt2: #F7E7D7; --a1: #D78835; --a2: #B15E38; --a3: #7F5844; --a4: #97845D; --a5: #C1BC87; --a6: #96A08A; --on-a1: #FFFFFF; --font-head: "Calibri","Source Sans 3","Segoe UI",sans-serif; --font-body: "Calibri","Source Sans 3","Segoe UI",sans-serif; }
+.markdown-body.theme-savon { --dk2: #3E83A1; --lt2: #DCEEF9; --a1: #52ABDF; --a2: #4381C1; --a3: #64CBD5; --a4: #66B899; --a5: #528758; --a6: #71A29F; --on-a1: #FFFFFF; --font-head: "Century Gothic","Source Sans 3",sans-serif; --font-body: "Century Gothic","Source Sans 3",sans-serif; }
+.markdown-body.theme-slice { --dk2: #2E6090; --lt2: #D0D5DF; --a1: #122E5E; --a2: #97237F; --a3: #45947D; --a4: #769D38; --a5: #DA8347; --a6: #B6352E; --on-a1: #FFFFFF; --font-head: "Century Gothic","Source Sans 3",sans-serif; --font-body: "Century Gothic","Source Sans 3",sans-serif; }
+.markdown-body.theme-vaportrail { --dk2: #454545; --lt2: #F5D9D6; --a1: #CD4034; --a2: #EE873A; --a3: #E3C152; --a4: #8EBA55; --a5: #64C4AA; --a6: #5F99D7; --on-a1: #FFFFFF; --font-head: "Century Gothic","Source Sans 3",sans-serif; --font-body: "Century Gothic","Source Sans 3",sans-serif; }
+.markdown-body.theme-view { --dk2: #46464A; --lt2: #E2E2E3; --a1: #6F6F74; --a2: #97A9B8; --a3: #AAB78E; --a4: #B6A58C; --a5: #876574; --a6: #957565; --on-a1: #FFFFFF; --font-head: "Calibri","Source Sans 3","Segoe UI",sans-serif; --font-body: "Calibri","Source Sans 3","Segoe UI",sans-serif; }
+.markdown-body.theme-wisp { --dk2: #756F57; --lt2: #EAD7D2; --a1: #98391E; --a2: #D18335; --a3: #9B8458; --a4: #768659; --a5: #97A959; --a6: #79AB93; --on-a1: #FFFFFF; --font-head: "Century Gothic","Source Sans 3",sans-serif; --font-body: "Century Gothic","Source Sans 3",sans-serif; }
+.markdown-body.theme-woodtype { --dk2: #686464; --lt2: #F3DCD5; --a1: #C3522B; --a2: #8F3627; --a3: #9F8F6F; --a4: #8E6454; --a5: #8F8585; --a6: #7F5F5E; --on-a1: #FFFFFF; --font-head: "Rockwell","Roboto Slab","Source Serif 4",serif; --font-body: "Rockwell","Roboto Slab","Source Serif 4",serif; }
+
+.markdown-body.theme-office,
+.markdown-body.theme-office2013,
+.markdown-body.theme-atlas,
+.markdown-body.theme-badge,
+.markdown-body.theme-berlin,
+.markdown-body.theme-celestial,
+.markdown-body.theme-crop,
+.markdown-body.theme-depth,
+.markdown-body.theme-droplet,
+.markdown-body.theme-facet,
+.markdown-body.theme-feathered,
+.markdown-body.theme-gallery,
+.markdown-body.theme-headlines,
+.markdown-body.theme-integral,
+.markdown-body.theme-ion,
+.markdown-body.theme-ionboardroom,
+.markdown-body.theme-madison,
+.markdown-body.theme-mainevent,
+.markdown-body.theme-mesh,
+.markdown-body.theme-organic,
+.markdown-body.theme-parallax,
+.markdown-body.theme-parcel,
+.markdown-body.theme-retrospect,
+.markdown-body.theme-savon,
+.markdown-body.theme-slice,
+.markdown-body.theme-vaportrail,
+.markdown-body.theme-view,
+.markdown-body.theme-wisp,
+.markdown-body.theme-woodtype { --canvas: #fff; --fg: #262626; --fg-muted: #5f6368; --accent: var(--a1); --link: color-mix(in srgb, var(--a1) 78%, #000); --border: color-mix(in srgb, var(--a1) 28%, #fff); --border-muted: color-mix(in srgb, var(--a1) 16%, #fff); --canvas-subtle: color-mix(in srgb, var(--lt2) 45%, #fff); --row-alt: color-mix(in srgb, var(--a1) 7%, #fff); --code-bg: color-mix(in srgb, var(--lt2) 55%, #fff);
+  font-family: var(--font-body); font-size: calc(16px * var(--zoom, 1)); line-height: 1.5; }
+.markdown-body.theme-office h1,
+.markdown-body.theme-office h2,
+.markdown-body.theme-office h3,
+.markdown-body.theme-office h4,
+.markdown-body.theme-office2013 h1,
+.markdown-body.theme-office2013 h2,
+.markdown-body.theme-office2013 h3,
+.markdown-body.theme-office2013 h4,
+.markdown-body.theme-atlas h1,
+.markdown-body.theme-atlas h2,
+.markdown-body.theme-atlas h3,
+.markdown-body.theme-atlas h4,
+.markdown-body.theme-badge h1,
+.markdown-body.theme-badge h2,
+.markdown-body.theme-badge h3,
+.markdown-body.theme-badge h4,
+.markdown-body.theme-berlin h1,
+.markdown-body.theme-berlin h2,
+.markdown-body.theme-berlin h3,
+.markdown-body.theme-berlin h4,
+.markdown-body.theme-celestial h1,
+.markdown-body.theme-celestial h2,
+.markdown-body.theme-celestial h3,
+.markdown-body.theme-celestial h4,
+.markdown-body.theme-crop h1,
+.markdown-body.theme-crop h2,
+.markdown-body.theme-crop h3,
+.markdown-body.theme-crop h4,
+.markdown-body.theme-depth h1,
+.markdown-body.theme-depth h2,
+.markdown-body.theme-depth h3,
+.markdown-body.theme-depth h4,
+.markdown-body.theme-droplet h1,
+.markdown-body.theme-droplet h2,
+.markdown-body.theme-droplet h3,
+.markdown-body.theme-droplet h4,
+.markdown-body.theme-facet h1,
+.markdown-body.theme-facet h2,
+.markdown-body.theme-facet h3,
+.markdown-body.theme-facet h4,
+.markdown-body.theme-feathered h1,
+.markdown-body.theme-feathered h2,
+.markdown-body.theme-feathered h3,
+.markdown-body.theme-feathered h4,
+.markdown-body.theme-gallery h1,
+.markdown-body.theme-gallery h2,
+.markdown-body.theme-gallery h3,
+.markdown-body.theme-gallery h4,
+.markdown-body.theme-headlines h1,
+.markdown-body.theme-headlines h2,
+.markdown-body.theme-headlines h3,
+.markdown-body.theme-headlines h4,
+.markdown-body.theme-integral h1,
+.markdown-body.theme-integral h2,
+.markdown-body.theme-integral h3,
+.markdown-body.theme-integral h4,
+.markdown-body.theme-ion h1,
+.markdown-body.theme-ion h2,
+.markdown-body.theme-ion h3,
+.markdown-body.theme-ion h4,
+.markdown-body.theme-ionboardroom h1,
+.markdown-body.theme-ionboardroom h2,
+.markdown-body.theme-ionboardroom h3,
+.markdown-body.theme-ionboardroom h4,
+.markdown-body.theme-madison h1,
+.markdown-body.theme-madison h2,
+.markdown-body.theme-madison h3,
+.markdown-body.theme-madison h4,
+.markdown-body.theme-mainevent h1,
+.markdown-body.theme-mainevent h2,
+.markdown-body.theme-mainevent h3,
+.markdown-body.theme-mainevent h4,
+.markdown-body.theme-mesh h1,
+.markdown-body.theme-mesh h2,
+.markdown-body.theme-mesh h3,
+.markdown-body.theme-mesh h4,
+.markdown-body.theme-organic h1,
+.markdown-body.theme-organic h2,
+.markdown-body.theme-organic h3,
+.markdown-body.theme-organic h4,
+.markdown-body.theme-parallax h1,
+.markdown-body.theme-parallax h2,
+.markdown-body.theme-parallax h3,
+.markdown-body.theme-parallax h4,
+.markdown-body.theme-parcel h1,
+.markdown-body.theme-parcel h2,
+.markdown-body.theme-parcel h3,
+.markdown-body.theme-parcel h4,
+.markdown-body.theme-retrospect h1,
+.markdown-body.theme-retrospect h2,
+.markdown-body.theme-retrospect h3,
+.markdown-body.theme-retrospect h4,
+.markdown-body.theme-savon h1,
+.markdown-body.theme-savon h2,
+.markdown-body.theme-savon h3,
+.markdown-body.theme-savon h4,
+.markdown-body.theme-slice h1,
+.markdown-body.theme-slice h2,
+.markdown-body.theme-slice h3,
+.markdown-body.theme-slice h4,
+.markdown-body.theme-vaportrail h1,
+.markdown-body.theme-vaportrail h2,
+.markdown-body.theme-vaportrail h3,
+.markdown-body.theme-vaportrail h4,
+.markdown-body.theme-view h1,
+.markdown-body.theme-view h2,
+.markdown-body.theme-view h3,
+.markdown-body.theme-view h4,
+.markdown-body.theme-wisp h1,
+.markdown-body.theme-wisp h2,
+.markdown-body.theme-wisp h3,
+.markdown-body.theme-wisp h4,
+.markdown-body.theme-woodtype h1,
+.markdown-body.theme-woodtype h2,
+.markdown-body.theme-woodtype h3,
+.markdown-body.theme-woodtype h4 { font-family: var(--font-head); color: var(--dk2); border: 0; padding: 0; }
+.markdown-body.theme-office h1,
+.markdown-body.theme-office2013 h1,
+.markdown-body.theme-atlas h1,
+.markdown-body.theme-badge h1,
+.markdown-body.theme-berlin h1,
+.markdown-body.theme-celestial h1,
+.markdown-body.theme-crop h1,
+.markdown-body.theme-depth h1,
+.markdown-body.theme-droplet h1,
+.markdown-body.theme-facet h1,
+.markdown-body.theme-feathered h1,
+.markdown-body.theme-gallery h1,
+.markdown-body.theme-headlines h1,
+.markdown-body.theme-integral h1,
+.markdown-body.theme-ion h1,
+.markdown-body.theme-ionboardroom h1,
+.markdown-body.theme-madison h1,
+.markdown-body.theme-mainevent h1,
+.markdown-body.theme-mesh h1,
+.markdown-body.theme-organic h1,
+.markdown-body.theme-parallax h1,
+.markdown-body.theme-parcel h1,
+.markdown-body.theme-retrospect h1,
+.markdown-body.theme-savon h1,
+.markdown-body.theme-slice h1,
+.markdown-body.theme-vaportrail h1,
+.markdown-body.theme-view h1,
+.markdown-body.theme-wisp h1,
+.markdown-body.theme-woodtype h1 { font-size: 2.1em; font-weight: 600; margin: .2em 0 .5em; }
+.markdown-body.theme-office h2,
+.markdown-body.theme-office2013 h2,
+.markdown-body.theme-atlas h2,
+.markdown-body.theme-badge h2,
+.markdown-body.theme-berlin h2,
+.markdown-body.theme-celestial h2,
+.markdown-body.theme-crop h2,
+.markdown-body.theme-depth h2,
+.markdown-body.theme-droplet h2,
+.markdown-body.theme-facet h2,
+.markdown-body.theme-feathered h2,
+.markdown-body.theme-gallery h2,
+.markdown-body.theme-headlines h2,
+.markdown-body.theme-integral h2,
+.markdown-body.theme-ion h2,
+.markdown-body.theme-ionboardroom h2,
+.markdown-body.theme-madison h2,
+.markdown-body.theme-mainevent h2,
+.markdown-body.theme-mesh h2,
+.markdown-body.theme-organic h2,
+.markdown-body.theme-parallax h2,
+.markdown-body.theme-parcel h2,
+.markdown-body.theme-retrospect h2,
+.markdown-body.theme-savon h2,
+.markdown-body.theme-slice h2,
+.markdown-body.theme-vaportrail h2,
+.markdown-body.theme-view h2,
+.markdown-body.theme-wisp h2,
+.markdown-body.theme-woodtype h2 { font-size: 1.45em; font-weight: 600; color: var(--a1); margin-top: 1.3em; }
+.markdown-body.theme-office h3,
+.markdown-body.theme-office2013 h3,
+.markdown-body.theme-atlas h3,
+.markdown-body.theme-badge h3,
+.markdown-body.theme-berlin h3,
+.markdown-body.theme-celestial h3,
+.markdown-body.theme-crop h3,
+.markdown-body.theme-depth h3,
+.markdown-body.theme-droplet h3,
+.markdown-body.theme-facet h3,
+.markdown-body.theme-feathered h3,
+.markdown-body.theme-gallery h3,
+.markdown-body.theme-headlines h3,
+.markdown-body.theme-integral h3,
+.markdown-body.theme-ion h3,
+.markdown-body.theme-ionboardroom h3,
+.markdown-body.theme-madison h3,
+.markdown-body.theme-mainevent h3,
+.markdown-body.theme-mesh h3,
+.markdown-body.theme-organic h3,
+.markdown-body.theme-parallax h3,
+.markdown-body.theme-parcel h3,
+.markdown-body.theme-retrospect h3,
+.markdown-body.theme-savon h3,
+.markdown-body.theme-slice h3,
+.markdown-body.theme-vaportrail h3,
+.markdown-body.theme-view h3,
+.markdown-body.theme-wisp h3,
+.markdown-body.theme-woodtype h3 { font-size: 1.15em; font-weight: 700; }
+.markdown-body.theme-office h4,
+.markdown-body.theme-office2013 h4,
+.markdown-body.theme-atlas h4,
+.markdown-body.theme-badge h4,
+.markdown-body.theme-berlin h4,
+.markdown-body.theme-celestial h4,
+.markdown-body.theme-crop h4,
+.markdown-body.theme-depth h4,
+.markdown-body.theme-droplet h4,
+.markdown-body.theme-facet h4,
+.markdown-body.theme-feathered h4,
+.markdown-body.theme-gallery h4,
+.markdown-body.theme-headlines h4,
+.markdown-body.theme-integral h4,
+.markdown-body.theme-ion h4,
+.markdown-body.theme-ionboardroom h4,
+.markdown-body.theme-madison h4,
+.markdown-body.theme-mainevent h4,
+.markdown-body.theme-mesh h4,
+.markdown-body.theme-organic h4,
+.markdown-body.theme-parallax h4,
+.markdown-body.theme-parcel h4,
+.markdown-body.theme-retrospect h4,
+.markdown-body.theme-savon h4,
+.markdown-body.theme-slice h4,
+.markdown-body.theme-vaportrail h4,
+.markdown-body.theme-view h4,
+.markdown-body.theme-wisp h4,
+.markdown-body.theme-woodtype h4 { font-size: 1em; font-weight: 700; font-style: italic; color: var(--a1); }
+.markdown-body.theme-office table,
+.markdown-body.theme-office2013 table,
+.markdown-body.theme-atlas table,
+.markdown-body.theme-badge table,
+.markdown-body.theme-berlin table,
+.markdown-body.theme-celestial table,
+.markdown-body.theme-crop table,
+.markdown-body.theme-depth table,
+.markdown-body.theme-droplet table,
+.markdown-body.theme-facet table,
+.markdown-body.theme-feathered table,
+.markdown-body.theme-gallery table,
+.markdown-body.theme-headlines table,
+.markdown-body.theme-integral table,
+.markdown-body.theme-ion table,
+.markdown-body.theme-ionboardroom table,
+.markdown-body.theme-madison table,
+.markdown-body.theme-mainevent table,
+.markdown-body.theme-mesh table,
+.markdown-body.theme-organic table,
+.markdown-body.theme-parallax table,
+.markdown-body.theme-parcel table,
+.markdown-body.theme-retrospect table,
+.markdown-body.theme-savon table,
+.markdown-body.theme-slice table,
+.markdown-body.theme-vaportrail table,
+.markdown-body.theme-view table,
+.markdown-body.theme-wisp table,
+.markdown-body.theme-woodtype table { border-collapse: collapse; }
+.markdown-body.theme-office table th,
+.markdown-body.theme-office2013 table th,
+.markdown-body.theme-atlas table th,
+.markdown-body.theme-badge table th,
+.markdown-body.theme-berlin table th,
+.markdown-body.theme-celestial table th,
+.markdown-body.theme-crop table th,
+.markdown-body.theme-depth table th,
+.markdown-body.theme-droplet table th,
+.markdown-body.theme-facet table th,
+.markdown-body.theme-feathered table th,
+.markdown-body.theme-gallery table th,
+.markdown-body.theme-headlines table th,
+.markdown-body.theme-integral table th,
+.markdown-body.theme-ion table th,
+.markdown-body.theme-ionboardroom table th,
+.markdown-body.theme-madison table th,
+.markdown-body.theme-mainevent table th,
+.markdown-body.theme-mesh table th,
+.markdown-body.theme-organic table th,
+.markdown-body.theme-parallax table th,
+.markdown-body.theme-parcel table th,
+.markdown-body.theme-retrospect table th,
+.markdown-body.theme-savon table th,
+.markdown-body.theme-slice table th,
+.markdown-body.theme-vaportrail table th,
+.markdown-body.theme-view table th,
+.markdown-body.theme-wisp table th,
+.markdown-body.theme-woodtype table th { background: var(--a1); color: var(--on-a1); border-color: var(--a1); font-weight: 600; }
+.markdown-body.theme-office table td,
+.markdown-body.theme-office2013 table td,
+.markdown-body.theme-atlas table td,
+.markdown-body.theme-badge table td,
+.markdown-body.theme-berlin table td,
+.markdown-body.theme-celestial table td,
+.markdown-body.theme-crop table td,
+.markdown-body.theme-depth table td,
+.markdown-body.theme-droplet table td,
+.markdown-body.theme-facet table td,
+.markdown-body.theme-feathered table td,
+.markdown-body.theme-gallery table td,
+.markdown-body.theme-headlines table td,
+.markdown-body.theme-integral table td,
+.markdown-body.theme-ion table td,
+.markdown-body.theme-ionboardroom table td,
+.markdown-body.theme-madison table td,
+.markdown-body.theme-mainevent table td,
+.markdown-body.theme-mesh table td,
+.markdown-body.theme-organic table td,
+.markdown-body.theme-parallax table td,
+.markdown-body.theme-parcel table td,
+.markdown-body.theme-retrospect table td,
+.markdown-body.theme-savon table td,
+.markdown-body.theme-slice table td,
+.markdown-body.theme-vaportrail table td,
+.markdown-body.theme-view table td,
+.markdown-body.theme-wisp table td,
+.markdown-body.theme-woodtype table td { border-color: var(--border); }
+.markdown-body.theme-office blockquote,
+.markdown-body.theme-office2013 blockquote,
+.markdown-body.theme-atlas blockquote,
+.markdown-body.theme-badge blockquote,
+.markdown-body.theme-berlin blockquote,
+.markdown-body.theme-celestial blockquote,
+.markdown-body.theme-crop blockquote,
+.markdown-body.theme-depth blockquote,
+.markdown-body.theme-droplet blockquote,
+.markdown-body.theme-facet blockquote,
+.markdown-body.theme-feathered blockquote,
+.markdown-body.theme-gallery blockquote,
+.markdown-body.theme-headlines blockquote,
+.markdown-body.theme-integral blockquote,
+.markdown-body.theme-ion blockquote,
+.markdown-body.theme-ionboardroom blockquote,
+.markdown-body.theme-madison blockquote,
+.markdown-body.theme-mainevent blockquote,
+.markdown-body.theme-mesh blockquote,
+.markdown-body.theme-organic blockquote,
+.markdown-body.theme-parallax blockquote,
+.markdown-body.theme-parcel blockquote,
+.markdown-body.theme-retrospect blockquote,
+.markdown-body.theme-savon blockquote,
+.markdown-body.theme-slice blockquote,
+.markdown-body.theme-vaportrail blockquote,
+.markdown-body.theme-view blockquote,
+.markdown-body.theme-wisp blockquote,
+.markdown-body.theme-woodtype blockquote { border-left-color: var(--a1); color: color-mix(in srgb, var(--dk2) 85%, #444); font-style: italic; }
+.markdown-body.theme-office .cover,
+.markdown-body.theme-office2013 .cover,
+.markdown-body.theme-atlas .cover,
+.markdown-body.theme-badge .cover,
+.markdown-body.theme-berlin .cover,
+.markdown-body.theme-celestial .cover,
+.markdown-body.theme-crop .cover,
+.markdown-body.theme-depth .cover,
+.markdown-body.theme-droplet .cover,
+.markdown-body.theme-facet .cover,
+.markdown-body.theme-feathered .cover,
+.markdown-body.theme-gallery .cover,
+.markdown-body.theme-headlines .cover,
+.markdown-body.theme-integral .cover,
+.markdown-body.theme-ion .cover,
+.markdown-body.theme-ionboardroom .cover,
+.markdown-body.theme-madison .cover,
+.markdown-body.theme-mainevent .cover,
+.markdown-body.theme-mesh .cover,
+.markdown-body.theme-organic .cover,
+.markdown-body.theme-parallax .cover,
+.markdown-body.theme-parcel .cover,
+.markdown-body.theme-retrospect .cover,
+.markdown-body.theme-savon .cover,
+.markdown-body.theme-slice .cover,
+.markdown-body.theme-vaportrail .cover,
+.markdown-body.theme-view .cover,
+.markdown-body.theme-wisp .cover,
+.markdown-body.theme-woodtype .cover { border-left: 10px solid var(--a1); padding-left: 1.4em; }
+.markdown-body.theme-office .cover > h1,
+.markdown-body.theme-office2013 .cover > h1,
+.markdown-body.theme-atlas .cover > h1,
+.markdown-body.theme-badge .cover > h1,
+.markdown-body.theme-berlin .cover > h1,
+.markdown-body.theme-celestial .cover > h1,
+.markdown-body.theme-crop .cover > h1,
+.markdown-body.theme-depth .cover > h1,
+.markdown-body.theme-droplet .cover > h1,
+.markdown-body.theme-facet .cover > h1,
+.markdown-body.theme-feathered .cover > h1,
+.markdown-body.theme-gallery .cover > h1,
+.markdown-body.theme-headlines .cover > h1,
+.markdown-body.theme-integral .cover > h1,
+.markdown-body.theme-ion .cover > h1,
+.markdown-body.theme-ionboardroom .cover > h1,
+.markdown-body.theme-madison .cover > h1,
+.markdown-body.theme-mainevent .cover > h1,
+.markdown-body.theme-mesh .cover > h1,
+.markdown-body.theme-organic .cover > h1,
+.markdown-body.theme-parallax .cover > h1,
+.markdown-body.theme-parcel .cover > h1,
+.markdown-body.theme-retrospect .cover > h1,
+.markdown-body.theme-savon .cover > h1,
+.markdown-body.theme-slice .cover > h1,
+.markdown-body.theme-vaportrail .cover > h1,
+.markdown-body.theme-view .cover > h1,
+.markdown-body.theme-wisp .cover > h1,
+.markdown-body.theme-woodtype .cover > h1 { color: var(--dk2); }
+.markdown-body.theme-office hr,
+.markdown-body.theme-office2013 hr,
+.markdown-body.theme-atlas hr,
+.markdown-body.theme-badge hr,
+.markdown-body.theme-berlin hr,
+.markdown-body.theme-celestial hr,
+.markdown-body.theme-crop hr,
+.markdown-body.theme-depth hr,
+.markdown-body.theme-droplet hr,
+.markdown-body.theme-facet hr,
+.markdown-body.theme-feathered hr,
+.markdown-body.theme-gallery hr,
+.markdown-body.theme-headlines hr,
+.markdown-body.theme-integral hr,
+.markdown-body.theme-ion hr,
+.markdown-body.theme-ionboardroom hr,
+.markdown-body.theme-madison hr,
+.markdown-body.theme-mainevent hr,
+.markdown-body.theme-mesh hr,
+.markdown-body.theme-organic hr,
+.markdown-body.theme-parallax hr,
+.markdown-body.theme-parcel hr,
+.markdown-body.theme-retrospect hr,
+.markdown-body.theme-savon hr,
+.markdown-body.theme-slice hr,
+.markdown-body.theme-vaportrail hr,
+.markdown-body.theme-view hr,
+.markdown-body.theme-wisp hr,
+.markdown-body.theme-woodtype hr { height: 2px; background: var(--border); }
+.markdown-body.pal-col-office { --dk2: #15283F; --lt2: #E8E8E8; --a1: #2E5F7F; --a2: #DA7842; --a3: #346A2E; --a4: #489CD0; --a5: #94358F; --a6: #66A542; --on-a1: #FFFFFF; }
+.markdown-body.pal-col-office20132022 { --dk2: #475468; --lt2: #E7E6E6; --a1: #4F71BE; --a2: #DF8344; --a3: #A5A5A5; --a4: #F6C343; --a5: #6A9AD0; --a6: #7EAC55; --on-a1: #FFFFFF; }
+.markdown-body.pal-col-office20072010 { --dk2: #2A4879; --lt2: #EEECE2; --a1: #5B80B8; --a2: #B35751; --a3: #A2BA66; --a4: #7C659E; --a5: #66AAC3; --a6: #EA9B57; --on-a1: #FFFFFF; }
+.markdown-body.pal-col-grayscale { --dk2: #000000; --lt2: #F8F8F8; --a1: #DDDDDD; --a2: #B2B2B2; --a3: #969696; --a4: #808080; --a5: #5F5F5F; --a6: #4D4D4D; --on-a1: #111111; }
+.markdown-body.pal-col-bluewarm { --dk2: #25284F; --lt2: #B2CAF5; --a1: #5065A7; --a2: #709CCD; --a3: #437DCF; --a4: #828FA7; --a5: #6CA0AC; --a6: #9B919F; --on-a1: #FFFFFF; }
+.markdown-body.pal-col-blue { --dk2: #223F6A; --lt2: #DFEFF8; --a1: #326EC0; --a2: #459BD4; --a3: #5FCDD7; --a4: #60CC9F; --a5: #8EC86F; --a6: #ABC15C; --on-a1: #FFFFFF; }
+.markdown-body.pal-col-blueii { --dk2: #3D5A72; --lt2: #E0E3E5; --a1: #52ABDF; --a2: #4381C1; --a3: #64CBD5; --a4: #66B899; --a5: #528758; --a6: #71A29F; --on-a1: #FFFFFF; }
+.markdown-body.pal-col-bluegreen { --dk2: #373544; --lt2: #D1DBE5; --a1: #5192B6; --a2: #71B4BE; --a3: #86BBA8; --a4: #7E8C8E; --a5: #8CABB5; --a6: #4381C1; --on-a1: #FFFFFF; }
+.markdown-body.pal-col-green { --dk2: #4B5E52; --lt2: #E2DED3; --a1: #679C47; --a2: #94B74B; --a3: #C3CF56; --a4: #429478; --a5: #68B3C2; --a6: #3D87AD; --on-a1: #FFFFFF; }
+.markdown-body.pal-col-greenyellow { --dk2: #4B5E52; --lt2: #E2DFCE; --a1: #A4CA52; --a2: #73A448; --a3: #59A574; --a4: #6ABFA5; --a5: #6AB1CC; --a6: #71C1F4; --on-a1: #111111; }
+.markdown-body.pal-col-yellow { --dk2: #38302B; --lt2: #E4DEDC; --a1: #F7CC47; --a2: #EA983E; --a3: #C5904D; --a4: #DD7733; --a5: #D55433; --a6: #956C6B; --on-a1: #111111; }
+.markdown-body.pal-col-yelloworange { --dk2: #4B3C32; --lt2: #F9EFCD; --a1: #E5A649; --a2: #9C6753; --a3: #AF8D82; --a4: #BD9A73; --a5: #9F9678; --a6: #B7793A; --on-a1: #111111; }
+.markdown-body.pal-col-orange { --dk2: #667055; --lt2: #CFDDE9; --a1: #D78835; --a2: #B15E38; --a3: #7F5844; --a4: #97845D; --a5: #C1BC87; --a6: #96A08A; --on-a1: #FFFFFF; }
+.markdown-body.pal-col-orangered { --dk2: #686464; --lt2: #E9E5DD; --a1: #C3522B; --a2: #8F3627; --a3: #9F8F6F; --a4: #8E6454; --a5: #8F8585; --a6: #7F5F5E; --on-a1: #FFFFFF; }
+.markdown-body.pal-col-redorange { --dk2: #505047; --lt2: #EEECE2; --a1: #D75834; --a2: #F5C05E; --a3: #A95031; --a4: #EF8B41; --a5: #C49B33; --a6: #A43418; --on-a1: #FFFFFF; }
+.markdown-body.pal-col-red { --dk2: #323232; --lt2: #E0C45B; --a1: #98391E; --a2: #C6602D; --a3: #D79B41; --a4: #AE9D81; --a5: #7A6054; --a6: #AA7F52; --on-a1: #FFFFFF; }
+.markdown-body.pal-col-redviolet { --dk2: #454550; --lt2: #D8D9DC; --a1: #D1408F; --a2: #B83EC6; --a3: #65A4D7; --a4: #5274E0; --a5: #8572DA; --a6: #C55273; --on-a1: #FFFFFF; }
+.markdown-body.pal-col-violet { --dk2: #373544; --lt2: #DCD8DC; --a1: #A786C2; --a2: #8784C2; --a3: #627397; --a4: #7396AD; --a5: #8CABB5; --a6: #738183; --on-a1: #FFFFFF; }
+.markdown-body.pal-col-violetii { --dk2: #5C3160; --lt2: #E9E5EB; --a1: #87308B; --a2: #925BCC; --a3: #715ED2; --a4: #655FB3; --a5: #60A3E7; --a6: #6281D5; --on-a1: #FFFFFF; }
+.markdown-body.pal-col-median { --dk2: #736057; --lt2: #E9DEC6; --a1: #9BB5CF; --a2: #D18553; --a3: #A6AB86; --a4: #D2B469; --a5: #84A69D; --a6: #958D8C; --on-a1: #111111; }
+.markdown-body.pal-col-paper { --dk2: #464D2B; --lt2: #FEFACE; --a1: #A8B595; --a2: #E8A859; --a3: #E0BE4B; --a4: #C795A7; --a5: #9886BC; --a6: #869DBF; --on-a1: #111111; }
+.markdown-body.pal-col-marquee { --dk2: #5E5E5E; --lt2: #DDDDDD; --a1: #5489AF; --a2: #A9B745; --a3: #E89736; --a4: #838383; --a5: #F5C644; --a6: #CF5D37; --on-a1: #FFFFFF; }
+.markdown-body.pal-col-slipstream { --dk2: #222743; --lt2: #BCDBF7; --a1: #5367C2; --a2: #7CCAEF; --a3: #B6E86A; --a4: #7CCCB1; --a5: #EF873D; --a6: #DF5035; --on-a1: #FFFFFF; }
+.markdown-body.pal-col-aspect { --dk2: #323232; --lt2: #E2DED3; --a1: #E18533; --a2: #933339; --a3: #2D5779; --a4: #5B844A; --a5: #5D4975; --a6: #BB9A62; --on-a1: #FFFFFF; }
+
+.markdown-body.style-lines .ml-title { text-align: right; font-variant: small-caps; font-weight: 400; border-top: 1px solid var(--dk2); padding-top: .3em; }
+.markdown-body.style-lines h1 { font-variant: small-caps; font-weight: 400; color: var(--dk2); }
+.markdown-body.style-smallcaps .ml-title { font-variant: small-caps; font-weight: 400; font-size: 2.4em; color: var(--a1); }
+.markdown-body.style-smallcaps h1 { font-variant: small-caps; font-weight: 400; text-align: right; color: var(--dk2); }
+.markdown-body.style-banner .ml-title { background: var(--a1); color: var(--on-a1); font-style: italic; font-weight: 500; text-align: center; padding: .15em .5em; }
+.markdown-body.style-banner h1 { background: color-mix(in srgb, var(--a1) 12%, #fff); border: 1px solid color-mix(in srgb, var(--a1) 40%, #fff); color: var(--dk2); font-style: italic; font-size: 1.05em; padding: .1em .5em; }
+.markdown-body.style-dashed .ml-title { text-align: center; text-transform: uppercase; letter-spacing: .12em; font-weight: 400; border-top: 1.5px dashed var(--dk2); padding-top: .3em; }
+.markdown-body.style-dashed h1 { text-align: center; text-transform: uppercase; letter-spacing: .08em; font-size: 1.05em; font-weight: 500; color: var(--dk2); border-bottom: 1px solid var(--a1); padding-bottom: .2em; }
+.markdown-body.style-italic .ml-title { font-style: italic; font-weight: 700; color: #111; }
+.markdown-body.style-italic h1 { font-style: italic; font-weight: 700; color: #111; }
+.markdown-body.style-bar .ml-title { color: var(--a1); text-transform: uppercase; letter-spacing: .08em; font-weight: 400; }
+.markdown-body.style-bar h1 { background: var(--a1); color: var(--on-a1); text-transform: uppercase; letter-spacing: .05em; font-size: 1em; padding: .15em .6em; }
+.markdown-body.style-large .ml-title { font-size: 3em; font-weight: 700; color: var(--a1); }
+.markdown-body.style-large h1 { font-weight: 500; color: var(--a2); }
+.markdown-body.style-classic .ml-title, .markdown-body.style-classic h1 { font-family: Georgia, "Source Serif 4", serif; }
+.markdown-body.style-classic .ml-title { font-size: 2.3em; font-weight: 500; color: var(--a1); }
+.markdown-body.style-classic h1 { font-weight: 500; color: var(--a2); }
+
+/* Title and Subtitle (Home › Styles): blocks of their own, used on the cover page; Heading 1 is the top heading */
+.markdown-body .ml-title { font-family: var(--font-head, inherit); font-size: 2.6em; font-weight: 700; line-height: 1.15; margin: 0 0 .25em; color: var(--dk2, var(--fg)); }
+.markdown-body .ml-subtitle { font-family: var(--font-head, inherit); font-size: 1.4em; font-weight: 400; line-height: 1.3; margin: 0 0 1em; color: var(--a1, var(--fg-muted)); }
+.markdown-body .ml-title > p, .markdown-body .ml-subtitle > p { margin: 0; font: inherit; color: inherit; }
+.markdown-body .cover .ml-title { font-size: 3em; }
+.markdown-body.theme-report .cover .ml-title { color: #fff; border-bottom: 2px solid #e3735e; padding-bottom: .2em; }
+.markdown-body.theme-report .cover .ml-subtitle { color: #d7e1ea; }
+.markdown-body.style-lines .ml-title { padding-top: .3em; }
+.md-sty-sample .ml-title { font-size: 1.9em !important; margin: 0 0 .3em !important; }
+.md-sty-sample h1 { font-size: 1.15em !important; margin: .2em 0 .2em !important; }
+
+/* page and section breaks: the preview shows real pages (headfoot.js fills the rest of the page) */
+.markdown-body .ml-page-break { height: 0; border: 0; margin: 0; }
+.markdown-body .ml-page-break::after { content: none; }
+@media print { .markdown-body .ml-section-break { break-after: page; } }
+
+/* style sets 9-12: Simple, Thatch, Traditional, Word */
+.markdown-body.style-simple .ml-title { font-variant: small-caps; font-weight: 600; color: var(--dk2); border-bottom: 1px solid var(--a1); padding-bottom: .15em; }
+.markdown-body.style-simple h1 { font-variant: small-caps; font-weight: 700; color: var(--dk2); border: 0; }
+.markdown-body.style-thatch .ml-title { font-style: italic; font-weight: 500; color: var(--a1); }
+.markdown-body.style-thatch h1 { background: var(--a1); color: var(--on-a1); font-size: 1.05em; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: .15em .6em; border: 0; }
+.markdown-body.style-traditional .ml-title { text-align: center; font-style: italic; font-weight: 500; color: var(--dk2); border-top: 2px solid var(--a3); border-bottom: 2px solid var(--a3); padding: .15em 0; }
+.markdown-body.style-traditional h1 { font-size: 1.1em; font-weight: 400; color: var(--a3); border: 0; }
+.markdown-body.style-word .ml-title { font-weight: 400; color: var(--dk2); border-bottom: 1px solid var(--a1); padding-bottom: .15em; }
+.markdown-body.style-word h1 { font-size: 1.15em; font-weight: 400; color: var(--a1); border: 0; }

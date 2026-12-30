@@ -31,6 +31,7 @@ pub mod package;
 pub mod prefs;
 pub mod refs;
 pub mod sheets;
+pub mod slide_types;
 pub mod slides;
 pub mod user_templates;
 pub mod util;
@@ -76,18 +77,35 @@ pub fn render_file(file: &Path) -> Result<markdown::Rendered, String> {
 
 /// The CSS a standalone page needs (document styles and themes).
 pub fn document_css() -> String {
-    format!("{}\n{}", http::embedded_text("assets/markdown.css"), http::embedded_text("assets/themes.css"))
+    format!(
+        "{}\n{}",
+        http::embedded_text("assets/markdown.css"),
+        http::embedded_text("assets/themes.css") + "\n" + &http::embedded_text("assets/slides.css")
+    )
 }
 
 /// A standalone HTML page for a rendered document. Diagrams, math and code are finished
 /// in the reader's browser by `assets/export-runtime.js` with libraries from jsDelivr.
 pub fn standalone_html(r: &markdown::Rendered) -> String {
     let theme = r.meta.iter().find(|(k, _)| k == "theme").map(|(_, v)| v.as_str()).unwrap_or("office");
+    // a colour scheme (`colors:`) and a style set (`styles:`) are classes of the page, like the theme
+    let word = |k: &str| {
+        r.meta
+            .iter()
+            .find(|(key, _)| key == k)
+            .map(|(_, v)| v.trim().trim_matches(|c| c == '"' || c == '\''))
+            .filter(|v| !v.is_empty() && v.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+            .map(str::to_string)
+    };
+    let look = [word("colors").map(|c| format!(" pal-{c}")), word("styles").map(|c| format!(" style-{c}"))]
+        .into_iter()
+        .flatten()
+        .collect::<String>();
     let title = r.title.clone().unwrap_or_else(|| "Document".into());
     let fonts = http::embedded_text("assets/fonts-cdn.css");
     let runtime = http::embedded_text("assets/export-runtime.js");
     format!(
-        "<!doctype html>\n<html lang=\"en\" data-theme=\"light\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"generator\" content=\"mdcraft {ver}\">\n<title>{title}</title>\n<link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github.min.css\">\n<style>\n{fonts}\n{css}\nbody{{margin:0;background:#fff}}\n.markdown-body{{max-width:900px}}\n</style>\n</head>\n<body>\n<article class=\"markdown-body theme-{theme}{deck}\">\n{html}\n</article>\n<script>\n{runtime}\n</script>\n</body>\n</html>\n",
+        "<!doctype html>\n<html lang=\"en\" data-theme=\"light\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"generator\" content=\"mdcraft {ver}\">\n<title>{title}</title>\n<link rel=\"stylesheet\" href=\"https://cdn.jsdelivr.net/npm/highlight.js@11.11.1/styles/github.min.css\">\n<style>\n{fonts}\n{css}\nbody{{margin:0;background:#fff}}\n.markdown-body{{max-width:900px}}\n</style>\n</head>\n<body>\n<article class=\"markdown-body theme-{theme}{look}{deck}\">\n{html}\n</article>\n<script>\n{runtime}\n</script>\n</body>\n</html>\n",
         ver = env!("CARGO_PKG_VERSION"),
         title = markdown::escape_html(&title),
         css = document_css(),

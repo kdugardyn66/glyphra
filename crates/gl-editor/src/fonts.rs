@@ -23,6 +23,8 @@ pub struct FontFamily {
     pub serif: bool,
     /// Shipped with mdcraft (always available in the preview).
     pub bundled: bool,
+    /// The icon in the font lists: "Aa", or a letter, symbol or emoji for the fonts of one script.
+    pub icon: String,
 }
 
 /// Fonts that come with mdcraft (`web/fonts`).
@@ -32,6 +34,125 @@ const BUNDLED: &[(&str, bool, bool, bool)] = &[
     ("Source Serif 4", false, false, true),
     ("JetBrains Mono", true, false, false),
 ];
+
+/// Fonts of macOS that are left out of the font lists on macOS: they do not change the text in
+/// Glyphra (fonts for one script that has no Latin letters in them, or fonts the preview cannot use).
+/// Compared without regard to upper and lower case.
+const UNUSABLE_MACOS: &[&str] = &[
+    "Al Bayan",
+    "Al Nile",
+    "Al Tarikh",
+    "Arial Hebrew",
+    "Arial Hebrew Scholar",
+    "Baghdad",
+    "Beirut",
+    "Corsiva Hebrew",
+    "Damascus",
+    "DecoType Naskh",
+    "Devanagari MT",
+    "Diwan Kufi",
+    "Diwan Thuluth",
+    "Farah",
+    "Farisi",
+    "GB18030 Bitmap",
+    "Geeza Pro",
+    "Gujarati MT",
+    "Gurmukhi MT",
+    "ITF Devanagari",
+    "ITF Devanagari Marathi",
+    "Kailasa",
+    "Kohinoor Gujarati",
+    "Kokonor",
+    "KufiStandardGK",
+    "Mishafi",
+    "Mishafi Gold",
+    "Mshtakan",
+    "Muna",
+    "Nadeem",
+    "New Peninim MT",
+    "Noto Nastaliq Urdu",
+    "Noto Sans Kannada",
+    "Noto Sans Oriya",
+    "Noto Sans Sunuwar",
+    "Noto Serif Myanmar",
+    "PingFang HK",
+    "PingFang MO",
+    "PingFang SC",
+    "PingFang TC",
+    "Raanana",
+    "Sana",
+    "Waseem",
+];
+
+/// The icon of a font in the font lists, when it is not "Aa": a letter of the script the font is for,
+/// a symbol, or an emoji (like the preview in Font Book).
+const ICONS: &[(&str, &str)] = &[
+    ("Apple Braille", "⠁⠃"),
+    ("Apple Color Emoji", "😀"),
+    ("Apple SD Gothic Neo", "동"),
+    ("Apple Symbols", "⌘⌥"),
+    ("AppleGothic", "한"),
+    ("AppleMyungjo", "동"),
+    ("Ayuthaya", "ก"),
+    ("Bangla MN", "ক"),
+    ("Bangla Sangam MN", "ক"),
+    ("Devanagari Sangam MN", "क"),
+    ("Euphemia UCAS", "ᐊ"),
+    ("Grantha Sangam MN", "க"),
+    ("Gujarati Sangam MN", "ક"),
+    ("Gurmukhi MN", "ਕ"),
+    ("Gurmukhi Sangam MN", "ਕ"),
+    ("Heiti SC", "汉"),
+    ("Heiti TC", "漢"),
+    ("Herculanum", "AA"),
+    ("Hiragino Maru Gothic ProN", "あ"),
+    ("Hiragino Mincho ProN", "あ"),
+    ("Hiragino Sans", "あ"),
+    ("Hiragino Sans GB", "汉"),
+    ("InaiMathi", "க"),
+    ("Kannada MN", "ಕ"),
+    ("Kannada Sangam MN", "ಕ"),
+    ("Kefa III", "ሀ"),
+    ("Khmer MN", "ក"),
+    ("Khmer Sangam MN", "ក"),
+    ("Kohinoor Bangla", "ক"),
+    ("Kohinoor Devanagari", "क"),
+    ("Kohinoor Telugu", "క"),
+    ("Krungthep", "ก"),
+    ("Lao MN", "ກ"),
+    ("Lao Sangam MN", "ກ"),
+    ("Malayalam MN", "ക"),
+    ("Malayalam Sangam MN", "ക"),
+    ("Mukta Mahee", "ਕ"),
+    ("Myanmar MN", "က"),
+    ("Myanmar Sangam MN", "က"),
+    ("Oriya MN", "କ"),
+    ("Oriya Sangam MN", "କ"),
+    ("Plantagenet Cherokee", "Ꭰ"),
+    ("Sathu", "ก"),
+    ("Shree Devanagari 714", "क"),
+    ("Silom", "ก"),
+    ("Sinhala MN", "ක"),
+    ("Sinhala Sangam MN", "ක"),
+    ("Songti SC", "汉"),
+    ("Songti TC", "漢"),
+    ("STSong", "汉"),
+    ("Sukhumvit Set", "ก"),
+    ("Tamil MN", "க"),
+    ("Tamil Sangam MN", "க"),
+    ("Telugu MN", "క"),
+    ("Telugu Sangam MN", "క"),
+    ("Thonburi", "ก"),
+];
+
+fn icon_of(family: &str) -> String {
+    ICONS.iter().find(|(n, _)| n.eq_ignore_ascii_case(family)).map_or("Aa", |(_, i)| i).to_string()
+}
+
+/// Whether `family` is left out of the font lists on this computer.
+fn unusable(family: &str) -> bool {
+    cfg!(target_os = "macos") && UNUSABLE_MACOS.iter().any(|n| n.eq_ignore_ascii_case(family))
+}
 
 /// All font families, sorted by name (scanned on first use).
 pub fn families() -> &'static [FontFamily] {
@@ -66,16 +187,22 @@ pub fn scan(dirs: &[PathBuf]) -> Vec<FontFamily> {
     }
     let mut map: BTreeMap<String, FontFamily> = BTreeMap::new();
     for (name, mono, sans, serif) in BUNDLED {
-        map.insert(name.to_lowercase(), FontFamily { family: name.to_string(), mono: *mono, sans: *sans, serif: *serif, bundled: true });
+        map.insert(
+            name.to_lowercase(),
+            FontFamily { family: name.to_string(), mono: *mono, sans: *sans, serif: *serif, bundled: true, icon: "Aa".into() },
+        );
     }
     for f in files {
         for face in read_faces(&f).unwrap_or_default() {
             // macOS keeps private UI fonts under names starting with a dot
-            if face.family.is_empty() || face.family.starts_with('.') || face.family.starts_with("System Font") {
+            if face.family.is_empty() || face.family.starts_with('.') || face.family.starts_with("System Font") || unusable(&face.family) {
                 continue;
             }
-            let e =
-                map.entry(face.family.to_lowercase()).or_insert_with(|| FontFamily { family: face.family.clone(), ..Default::default() });
+            let e = map.entry(face.family.to_lowercase()).or_insert_with(|| FontFamily {
+                family: face.family.clone(),
+                icon: icon_of(&face.family),
+                ..Default::default()
+            });
             e.mono |= face.mono;
             e.sans |= face.sans;
             e.serif |= face.serif;
@@ -261,6 +388,16 @@ mod tests {
         }
         out.extend(data);
         out
+    }
+
+    #[test]
+    fn unusable_fonts_are_listed_and_usable_ones_are_not() {
+        let has = |n: &str| UNUSABLE_MACOS.iter().any(|x| x.eq_ignore_ascii_case(n));
+        assert!(has("Al Bayan") && has("PingFang SC") && has("Noto Sans Sunuwar") && !has("Hiragino Sans") && !has("Apple SD Gothic Neo"));
+        assert!(!has("Arial") && !has("Helvetica Neue") && !has("Apple Color Emoji") && !has("Montserrat"));
+        assert_eq!(UNUSABLE_MACOS.len(), 43);
+        assert_eq!(icon_of("Al Bayan"), "Aa");
+        assert_eq!(icon_of("Hiragino Sans"), "あ");
     }
 
     #[test]

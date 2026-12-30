@@ -76,11 +76,12 @@
    * Shows `content` (a node) as a popup under `anchor` (a node or {x, y}).
    */
   MD.popup = (anchor, content, opts) => {
+    // where the anchor is, before the menu that holds it (a collapsed ribbon group) goes away
+    const r = anchor instanceof Node ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y };
     MD.closeMenu();
     const el = h('div.md-popup.md-menu', content);
     if (opts && opts.cls) el.classList.add(...opts.cls.split(' '));
     document.getElementById('md-menu-root').append(el);
-    const r = anchor instanceof Node ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y };
     const W = innerWidth, H = innerHeight;
     const rect = el.getBoundingClientRect();
     let x = r.left, y = r.bottom + 2;

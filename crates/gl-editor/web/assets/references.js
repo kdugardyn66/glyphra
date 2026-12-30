@@ -492,8 +492,8 @@
     if (old) {
       const keep = old.text.trim();
       removeMarker('BIBLIOGRAPHY');
-      E.insertBlock('## ' + title + '\n\n' + keep);
-    } else E.insertBlock('## ' + title + '\n\n[BIBLIOGRAPHY]');
+      E.insertBlock('# ' + title + '\n\n' + keep);
+    } else E.insertBlock('# ' + title + '\n\n[BIBLIOGRAPHY]');
     void style;
   } });
 
@@ -527,8 +527,9 @@
   };
 
   // ------------------------------------------------------------------ page numbers (an estimate; the print is exact)
-  const PAPER = { a4: [210, 297], a3: [297, 420], a5: [148, 210], letter: [215.9, 279.4], legal: [215.9, 355.6] };
-  const MARGIN = { narrow: 12.7, normal: 25.4, wide: 38.1 };
+  const PAPER = Object.fromEntries(Object.entries(MD.PAPERS).map(([k, v]) => [k, v.mm]));
+  PAPER.ledger = PAPER.tabloid;
+  const MARGIN = Object.fromEntries(Object.entries(MD.MARGINS).map(([k, v]) => [k, v.mm]));
   // ------------------------------------------------------------------ numbers of headings in cross-references
   const alpha = (n, up) => { let r = ''; for (; n > 0; n = Math.floor((n - 1) / 26)) r = String.fromCharCode(97 + ((n - 1) % 26)) + r; return up ? r.toUpperCase() : r; };
   const roman = (n, up) => { const t = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']]; let r = ''; for (const [v, l] of t) while (n >= v) { r += l; n -= v; } return up ? r.toUpperCase() : r; };
@@ -600,6 +601,8 @@
     const top = (el) => el.getBoundingClientRect().top - root.getBoundingClientRect().top;
     const breaks = [...root.querySelectorAll('.ml-page-break')].map(top);
     const pageOf = (el) => {
+      const known = ML.hf && ML.hf.pageOf(el);
+      if (known) return known;
       const y = top(el);
       let page = 1, start = 0;
       for (const b of breaks) if (b <= y) { page++; start = b; }
@@ -607,7 +610,8 @@
     };
     for (const s of spots) {
       const pages = [...new Set(s.dataset.pageof.split(/\s+/).map((id) => { const t = document.getElementById(id); return t ? pageOf(t) : null; }).filter((x) => x != null))].sort((a, b) => a - b);
-      s.textContent = pages.length ? pages.join(', ') : '?';
+      const txt = pages.length ? pages.join(', ') : '?';
+      if (s.textContent !== txt) s.textContent = txt;
     }
   };
   let pageTimer = null;

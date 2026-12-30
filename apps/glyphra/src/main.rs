@@ -6,12 +6,16 @@ mod menu;
 
 use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
 
+/// The narrowest window: every item of the widest ribbon tab (References) is visible at this width. The window is
+/// never lower than the screen format 16:10 makes of it.
+const MIN_WIDTH: f64 = 1300.0;
+
 /// The window of Glyphra: the first one, and every one that a file opens in.
 fn window_config() -> Config {
     let window = WindowBuilder::new()
         .with_title("Glyphra")
-        .with_inner_size(LogicalSize::new(1280.0, 820.0))
-        .with_min_inner_size(LogicalSize::new(900.0, 600.0));
+        .with_inner_size(LogicalSize::new(MIN_WIDTH * 1.1, MIN_WIDTH * 1.1 * 10.0 / 16.0))
+        .with_min_inner_size(LogicalSize::new(MIN_WIDTH, MIN_WIDTH * 10.0 / 16.0));
     Config::new()
         .with_window(platform(window))
         .with_menu(menu::build())

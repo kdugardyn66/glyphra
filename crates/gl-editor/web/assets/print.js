@@ -63,6 +63,7 @@
       v.replaceWith(p);
     }
     // UI leftovers
+    clone.querySelectorAll(':scope > .ml-hf-gap, :scope > .ml-hf-edge').forEach((e) => e.remove());
     clone.querySelectorAll('.ml-copy, .ml-chunk-note, .ml-src, script').forEach((e) => e.remove());
     clone.querySelectorAll('.ml-cursor').forEach((e) => e.classList.remove('ml-cursor'));
     return clone;
@@ -71,12 +72,14 @@
   /** The document as a page: same styles as the preview, light theme. */
   async function documentPage(title) {
     const clone = await cloneRendered();
+    const hfScript = ML.hf ? ML.hf.printParts(clone) : null;   // pages with a header and a footer
+    const pageCss = ML.hf ? ML.hf.pageCss(!!hfScript) : '@page{margin:18mm 16mm}';
     return '<!doctype html>\n<html lang="en" data-theme="light"><head><meta charset="utf-8"><title>' + escapeHtml(title) + '</title>'
-      + link('/assets/fonts.css') + link('/assets/markdown.css') + link('/assets/themes.css') + link('/vendor/hljs/styles/github.min.css')
+      + link('/assets/fonts.css') + link('/assets/markdown.css') + link('/assets/themes.css') + link('/assets/slides.css') + link('/vendor/hljs/styles/github.min.css')
       + (clone.querySelector('.katex') ? link('/vendor/katex/katex.min.css') : '')
-      + '<style>body{margin:0;background:#fff}.markdown-body{max-width:none;padding:0}@page{margin:18mm 16mm}'
+      + '<style>body{margin:0;background:#fff}.markdown-body{max-width:none;padding:0}' + pageCss
       + '.ml-video-note{color:#59636e;font-style:italic}aside.notes,a.anchor{display:none}</style></head><body>'
-      + '<article class="' + content.className + ' md-printing">' + clone.innerHTML + '</article></body></html>';
+      + '<article class="' + content.className + ' md-printing">' + clone.innerHTML + '</article>' + (hfScript || '') + '</body></html>';
   }
 
   // ------------------------------------------------------------------ print
@@ -102,6 +105,7 @@
       await loaded;
       const doc = frame.contentDocument;
       await (doc.fonts ? doc.fonts.ready : Promise.resolve());
+      if (html.includes('__hfPaginate')) for (let i = 0; i < 100 && !frame.contentWindow.__printReady; i++) await new Promise((r) => setTimeout(r, 100));
       await Promise.all([...doc.images].map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; }))));
       toast('Opening the print dialog…', 1500);
       frame.dataset.ready = 'document';
@@ -129,7 +133,7 @@
     const html = await ML.withTheme('light', async () => { await settled(90000); return documentPage(title); });
     // the print window says when its fonts and pictures are in
     const ready = '<script>(async()=>{try{await document.fonts.ready;await Promise.all([...document.images].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r})))}catch(e){}window.__printReady=true})()</script>';
-    const r = await fetch('/api/print/stash', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ html: html.replace(/<\/body>\s*<\/html>\s*$/, ready + '</body></html>') }) });
+    const r = await fetch('/api/print/stash', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ html: html.includes('__hfPaginate') ? html : html.replace(/<\/body>\s*<\/html>\s*$/, ready + '</body></html>') }) });
     const out = await r.json();
     if (!out.page) throw new Error(out.error || 'could not prepare the page');
     toast('Opening the print dialog…', 1500);

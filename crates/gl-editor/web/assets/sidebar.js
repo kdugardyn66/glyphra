@@ -256,6 +256,7 @@
       const list = comments();
       const add = h('button.md-btn.md-btn-primary', MD.icon('plus', 14), ' Add comment');
       add.addEventListener('click', async () => {
+        if (MD.mode === 'viewing') { MD.toast('Viewing: switch to Reviewing or Editing to add a comment.'); return; }
         const v = await MD.prompt('Comment', 'Your comment (it is kept in the text as <!-- comment: … -->)', '');
         if (!v || !String(v).trim()) return;
         const e = E(), st = e.view.state, line = st.doc.lineAt(st.selection.main.head);

@@ -2150,7 +2150,7 @@ dependencies = [
 
 [[package]]
 name = "gl-core"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "chrono",
  "gl-package",
@@ -2165,7 +2165,7 @@ dependencies = [
 
 [[package]]
 name = "gl-editor"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "arboard",
  "comrak",
@@ -2184,7 +2184,7 @@ dependencies = [
 
 [[package]]
 name = "gl-package"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "tempfile",
  "zip",
@@ -2192,7 +2192,7 @@ dependencies = [
 
 [[package]]
 name = "gl-store"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "aes-gcm",
  "base64",
@@ -2204,14 +2204,14 @@ dependencies = [
 
 [[package]]
 name = "gl-templates"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "gl-ui"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "dioxus",
  "gl-core",
@@ -2302,7 +2302,7 @@ dependencies = [
 
 [[package]]
 name = "glyphra"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "dioxus",
  "gl-core",

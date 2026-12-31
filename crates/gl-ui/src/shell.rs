@@ -391,10 +391,19 @@ pub fn Root(
 
     // Native menu items arrive here as ids. Every window hears them; the one in front acts.
     dioxus::desktop::use_muda_event_handler(move |event| {
+        // a minimized window has no focus, and it is the one that Restore is for
+        if event.id.0 == "window.restore" || event.id.0 == "window.return" {
+            windows::restore();
+            return;
+        }
         if !dioxus::desktop::window().is_focused() {
             return;
         }
-        if let Some(n) = event.id.0.strip_prefix("recent.").and_then(|n| n.parse::<usize>().ok()) {
+        if let Some(n) = event.id.0.strip_prefix("window.show.").and_then(|n| n.parse::<usize>().ok()) {
+            windows::show_nth(n);
+        } else if event.id.0.starts_with("window.") {
+            spawn(windows::arrange(event.id.0.clone()));
+        } else if let Some(n) = event.id.0.strip_prefix("recent.").and_then(|n| n.parse::<usize>().ok()) {
             let path = model.read().recent_file_path(n);
             if let Some(p) = path {
                 run(model, Command::OpenPath(p));
@@ -422,16 +431,24 @@ pub fn Root(
     use_hook(move || {
         spawn(async move {
             let mut last: Option<gl_core::menu::MenuState> = None;
+            let mut last_rows: Option<Vec<gl_core::menu::WindowRow>> = None;
             loop {
                 tokio::time::sleep(Duration::from_millis(300)).await;
+                windows::note_minimized();
                 if !dioxus::desktop::window().is_focused() {
                     last = None;
+                    last_rows = None;
                     continue;
                 }
                 let state = model.read().menu_state();
                 if last.as_ref() != Some(&state) {
                     gl_core::menu::sync(&state);
                     last = Some(state);
+                }
+                let rows = windows::window_rows();
+                if last_rows.as_ref() != Some(&rows) {
+                    gl_core::menu::sync_windows(&rows);
+                    last_rows = Some(rows);
                 }
             }
         });

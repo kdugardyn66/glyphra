@@ -69,6 +69,15 @@ svg.md-i .lg-fg { stroke: var(--logo-fg, #fff); }
 .md-qat#md-comments-btn { width: auto; padding: 0 8px; gap: 5px; font-size: 12px; }
 .md-qat-label { white-space: nowrap; }
 .md-qat:hover { background: var(--ui-hover); }
+#md-qa { display: flex; align-items: center; gap: 2px; padding: 0 6px 0 10px; }
+.md-qa-label { font-size: 12.5px; margin-right: 6px; white-space: nowrap; color: var(--ui-text); }
+.md-qa-sep { width: 1px; align-self: stretch; margin: 8px 8px; background: var(--ui-border-strong); }
+.md-switch { position: relative; width: 38px; height: 20px; border: 0; border-radius: 10px; background: var(--ui-border-strong); margin-right: 8px; padding: 0; transition: background .15s; }
+.md-switch .md-switch-knob { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.35); transition: left .15s; }
+.md-switch.on { background: var(--accent); }
+.md-switch.on .md-switch-knob { left: 20px; }
+.md-qat:disabled { opacity: .4; }
+@media (max-width: 1000px) { .md-qa-label { display: none; } }
 
 /* ------------------------------------------------------------------ ribbon */
 #md-ribbon { height: 98px; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }

@@ -3,6 +3,8 @@
 Markdown documents and presentations in one workspace, with AI and team
 collaboration. Rust and Dioxus; macOS, Linux and Windows.
 
+**Version 0.3.4** — quick access block before the File tab (AutoSave switch, Save, Undo, Redo).
+
 **Version 0.3.3** — Design ribbon: Pages, Fonts (body and code font and size), page background colour, watermark, page setup (A3, Tabloid, Legal, A4, Letter, A5; portrait or landscape; narrow, normal, wide margins); menu order File, Home, Insert, Design, Slides, References, Review, View.
 
 **Version 0.3.2** — Reference ribbon: table of contents (with page numbers or links), captions, table of figures, cross-references, table of authorities, footnotes and endnotes with note options, citations with 7 styles and a bibliography, Citations pane.
@@ -139,7 +141,7 @@ A spreadsheet is a Markdown file: `type: spreadsheet` in the front matter, and e
 
 ## Help
 
-**Help** (the button above Settings in the left menu bar, **Help › Glyphra Help**, or **F1**) opens the manual: topics at the left like the sections of Settings, and for each topic a full description with screenshots. The text is in `crates/gl-ui/src/help.rs`; the screenshots are in `crates/gl-ui/assets/help/` and are compiled into the program, so Help works offline. When a page changes, retake its screenshot (1280×820 window, light theme, the sample data in `docs/`-style fixtures) and keep the file name. The manual is English only; the topic names and menu items are translated.
+**Help** (the button above Settings in the left menu bar, **Help › User Guide**, or **F1**) opens the manual: topics at the left like the sections of Settings, and for each topic a full description with screenshots. The text is in `crates/gl-ui/src/help.rs`; the screenshots are in `crates/gl-ui/assets/help/` and are compiled into the program, so Help works offline. When a page changes, retake its screenshot (1280×820 window, light theme, the sample data in `docs/`-style fixtures) and keep the file name. The manual is English only; the topic names and menu items are translated.
 
 ## AI Chat
 

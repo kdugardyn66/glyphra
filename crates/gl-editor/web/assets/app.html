@@ -18,6 +18,14 @@
 <!-- ============================================================ tab strip + ribbon -->
 <header id="md-top">
   <div id="md-tabstrip" role="tablist">
+    <div id="md-qa" role="toolbar" aria-label="Quick access">
+      <span class="md-qa-label">AutoSave</span>
+      <button class="md-switch" id="md-autosave" data-cmd="file.autosave" role="switch" aria-checked="false" title="AutoSave: save a saved document by itself while you type"><span class="md-switch-knob"></span></button>
+      <button class="md-qat" data-cmd="file.save" title="Save"><span data-icon="save"></span></button>
+      <button class="md-qat" data-cmd="edit.undo" title="Undo"><span data-icon="undo"></span></button>
+      <button class="md-qat" data-cmd="edit.redo" title="Redo"><span data-icon="redo"></span></button>
+      <span class="md-qa-sep"></span>
+    </div>
     <button class="md-file-tab" id="md-file-tab" data-cmd="file.backstage" title="File (Alt+F)">File</button>
     <div id="md-tabs"></div>
     <div class="md-tabstrip-spacer"></div>

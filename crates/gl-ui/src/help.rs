@@ -144,7 +144,7 @@ fn part(p: Part) -> Vec<Block> {
     match p {
         Part::Start => vec![
             P(
-                "Glyphra is an editor for Markdown documents, presentations and spreadsheets, with an AI assistant next to your text. It runs on macOS, Windows and Linux. This manual describes version 0.3.3.",
+                "Glyphra is an editor for Markdown documents, presentations and spreadsheets, with an AI assistant next to your text. It runs on macOS, Windows and Linux. This manual describes version 0.3.4.",
             ),
             Shot("home", "The Home page: create a document, or go back to something you opened before."),
             H("What is where"),
@@ -212,7 +212,7 @@ fn part(p: Part) -> Vec<Block> {
             H("Finding your way"),
             List(&[
                 "Every button has a tip: rest the mouse on it for a moment.",
-                "Press **F1**, or choose **Help › Glyphra Help**, to come back here. The Help button in the left menu bar does the same.",
+                "Press **F1**, or choose **Help › User Guide**, to come back here. The Help button in the left menu bar does the same.",
                 "The topics on the left of this page describe each page of the program, from top to bottom.",
             ]),
         ],
@@ -559,7 +559,7 @@ fn part(p: Part) -> Vec<Block> {
         ],
         Part::Help => vec![
             P(
-                "Help is this manual. It is always one step away: the **Help** button above Settings in the left menu bar, **Help › Glyphra Help** in the menu bar, or **F1**.",
+                "Help is this manual. It is always one step away: the **Help** button above Settings in the left menu bar, **Help › User Guide** in the menu bar, or **F1**.",
             ),
             Shot("help", "Help: the topics at the left, the manual at the right."),
             List(&[
@@ -590,9 +590,12 @@ fn part(p: Part) -> Vec<Block> {
                     "New Document, New Spreadsheet, New Presentation, New from Template…, Open…, Close Tab, and (not on macOS) Settings… and Quit.",
                 ),
                 ("Edit", "Undo, Redo, Cut, Copy, Paste, Select All."),
-                ("View", "Home, Open, Templates, Collaboration, AI Tools, AI Chat, full screen."),
-                ("Window", "Minimize, Zoom."),
-                ("Help", "Glyphra Help, Menus and shortcuts."),
+                ("View", "Full screen (on Windows and Linux also Home, Open, Templates, Collaboration, AI Tools, AI Chat)."),
+                (
+                    "Window",
+                    "macOS: Minimize, Return to Previous Size, Fill, Center, Move and Resize (halves, quarters, arrange) and the open windows. Windows and Linux: Minimize, Zoom.",
+                ),
+                ("Help", "User Guide, Menus and shortcuts."),
                 ("Glyphra (macOS only)", "About, Settings…, Hide, Quit."),
             ]),
         ],

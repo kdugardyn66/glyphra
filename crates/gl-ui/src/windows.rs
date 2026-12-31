@@ -12,6 +12,7 @@ use gl_store::OpenIn;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
+use std::time::Duration;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 
 /// What one window tells another.
@@ -286,5 +287,263 @@ pub fn show_in_glyphra_window(cmd: Command) {
             ctx.set_focus();
         }
         None => shell::open_glyphra_window(cmd),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Window menu: the list of open windows, and arranging the window on the screen.
+
+/// The rows of the Window menu: with one window (tabs) it is Glyphra; with several each window is named by its document.
+pub fn window_rows() -> Vec<gl_core::menu::WindowRow> {
+    OPEN_HERE.with(|w| {
+        let w = w.borrow();
+        let one = w.len() <= 1;
+        w.iter()
+            .map(|(_, m, ctx)| {
+                let m = m.read();
+                let title = match m.active_tab.and_then(|i| m.tabs.get(i)) {
+                    Some(t) if !one => t.title.clone(),
+                    _ => "Glyphra".to_string(),
+                };
+                gl_core::menu::WindowRow { title, front: ctx.is_focused() }
+            })
+            .collect()
+    })
+}
+
+/// Window › the nth window of the list comes to the front.
+pub fn show_nth(n: usize) {
+    let ctx = OPEN_HERE.with(|w| w.borrow().get(n).map(|(_, _, c)| c.clone()));
+    if let Some(ctx) = ctx {
+        ctx.set_visible(true);
+        ctx.set_minimized(false);
+        ctx.set_focus();
+    }
+}
+
+/// A rectangle on the screen in physical pixels: x, y, width, height.
+pub type Rect = (i32, i32, i32, i32);
+
+/// Where the window goes for an arrangement of the Window menu, inside the area `a` (the visible part of the screen).
+/// `None` for an id that is no arrangement.
+pub fn arranged(id: &str, a: Rect) -> Option<Rect> {
+    let (x, y, w, h) = a;
+    let (hw, hh) = (w / 2, h / 2);
+    Some(match id {
+        "window.left" => (x, y, hw, h),
+        "window.right" => (x + w - hw, y, hw, h),
+        "window.top" => (x, y, w, hh),
+        "window.bottom" => (x, y + h - hh, w, hh),
+        "window.topleft" => (x, y, hw, hh),
+        "window.topright" => (x + w - hw, y, hw, hh),
+        "window.bottomleft" => (x, y + h - hh, hw, hh),
+        "window.bottomright" => (x + w - hw, y + h - hh, hw, hh),
+        _ => return None,
+    })
+}
+
+/// Where a window of this size is centred in the area.
+pub fn centred(size: (i32, i32), a: Rect) -> (i32, i32) {
+    (a.0 + (a.2 - size.0) / 2, a.1 + (a.3 - size.1) / 2)
+}
+
+thread_local! {
+    /// The place of a window before it was arranged (Window › Restore), and the visible part of each screen.
+    static BEFORE: std::cell::RefCell<HashMap<WindowId, Rect>> = std::cell::RefCell::new(HashMap::new());
+    static VISIBLE: std::cell::RefCell<HashMap<(i32, i32), Rect>> = std::cell::RefCell::new(HashMap::new());
+}
+
+fn frame(ctx: &dioxus::desktop::DesktopContext) -> Option<Rect> {
+    let p = ctx.outer_position().ok()?;
+    let s = ctx.outer_size();
+    Some((p.x, p.y, s.width as i32, s.height as i32))
+}
+
+fn place(ctx: &dioxus::desktop::DesktopContext, r: Rect) {
+    use dioxus::desktop::tao::dpi::{PhysicalPosition, PhysicalSize};
+    // the size asked for is the one inside the frame of the window
+    let (o, i) = (ctx.outer_size(), ctx.inner_size());
+    // (a frame that is smaller than its inside is no measurement: no window manager)
+    let (dw, dh) = (o.width as i32 - i.width as i32, o.height as i32 - i.height as i32);
+    let (dw, dh) = (dw.max(0), dh.max(0));
+    ctx.set_inner_size(PhysicalSize::new((r.2 - dw).max(1) as u32, (r.3 - dh).max(1) as u32));
+    ctx.set_outer_position(PhysicalPosition::new(r.0, r.1));
+}
+
+/// The part of the screen a window can use (without the menu bar and the Dock). The system tells it only through a
+/// window that is as large as it can get, so the window is made so once, measured, and put back.
+async fn visible_area(ctx: &dioxus::desktop::DesktopContext) -> Option<Rect> {
+    let monitor = ctx.current_monitor()?;
+    let (mp, ms) = (monitor.position(), monitor.size());
+    let screen: Rect = (mp.x, mp.y, ms.width as i32, ms.height as i32);
+    let key = (mp.x, mp.y);
+    if let Some(r) = VISIBLE.with(|v| v.borrow().get(&key).copied()) {
+        return Some(r);
+    }
+    // (a frame without size is no measurement: no window manager)
+    let start = frame(ctx).filter(|f| f.2 > 100 && f.3 > 100)?;
+    let was_max = ctx.is_maximized();
+    if !was_max {
+        ctx.set_maximized(true);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    let measured = frame(ctx);
+    if !was_max {
+        ctx.set_maximized(false);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        place(ctx, start);
+    }
+    // a window that did not grow (no window manager) says nothing: the whole screen then
+    let area = measured.filter(|m| m.2 * 10 >= screen.2 * 7 && m.3 * 10 >= screen.3 * 7).unwrap_or(screen);
+    VISIBLE.with(|v| v.borrow_mut().insert(key, area));
+    Some(area)
+}
+
+thread_local! {
+    /// The windows that were minimized, the last one at the end; and when Restore was last handled.
+    static MINIMIZED: std::cell::RefCell<Vec<WindowId>> = const { std::cell::RefCell::new(Vec::new()) };
+    static RESTORED_AT: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// Called often by each window: remembers when it is minimized (the yellow button, Cmd+M, Window › Minimize).
+pub fn note_minimized() {
+    let ctx = dioxus::desktop::window();
+    let me = ctx.id();
+    let min = ctx.is_minimized();
+    MINIMIZED.with(|m| {
+        let mut m = m.borrow_mut();
+        let known = m.contains(&me);
+        if min && !known {
+            m.push(me);
+        } else if !min && known {
+            m.retain(|i| *i != me);
+        }
+    });
+}
+
+/// Window › Restore. Every window hears the menu; the first one that gets here does it all: the window that was
+/// minimized last comes back as it was, and without one the window in front goes back to where it was before it was
+/// arranged (or is no longer filled).
+pub fn restore() {
+    let now = std::time::Instant::now();
+    if RESTORED_AT.with(|r| r.get()).is_some_and(|t| now.duration_since(t) < Duration::from_millis(300)) {
+        return;
+    }
+    RESTORED_AT.with(|r| r.set(Some(now)));
+    let all: Vec<(WindowId, dioxus::desktop::DesktopContext)> =
+        OPEN_HERE.with(|w| w.borrow().iter().map(|(i, _, c)| (*i, c.clone())).collect());
+    let last = MINIMIZED.with(|m| m.borrow().iter().rev().find(|i| all.iter().any(|(a, c)| a == *i && c.is_minimized())).copied());
+    let target = last.or_else(|| all.iter().find(|(_, c)| c.is_minimized()).map(|(i, _)| *i));
+    if let Some((id, ctx)) = target.and_then(|t| all.iter().find(|(i, _)| *i == t)) {
+        ctx.set_minimized(false);
+        ctx.set_visible(true);
+        ctx.set_focus();
+        MINIMIZED.with(|m| m.borrow_mut().retain(|i| i != id));
+        return;
+    }
+    if let Some((id, ctx)) = all.iter().find(|(_, c)| c.is_focused()) {
+        if ctx.is_maximized() {
+            ctx.set_maximized(false);
+        } else if let Some(r) = BEFORE.with(|b| b.borrow_mut().remove(id)) {
+            place(ctx, r);
+        }
+    }
+}
+
+/// Remembers where the window was, for Window › Return to Previous Size (the first place before a series of arrangements).
+fn remember(ctx: &dioxus::desktop::DesktopContext) {
+    if let (false, Some(f)) = (ctx.is_maximized(), frame(ctx)) {
+        BEFORE.with(|b| {
+            b.borrow_mut().entry(ctx.id()).or_insert(f);
+        });
+    }
+}
+
+/// Puts the window in the rectangle. A window cannot be smaller than the narrowest ribbon: on the right and at the
+/// bottom it then stays inside the screen.
+async fn put(ctx: &dioxus::desktop::DesktopContext, r: Rect, area: Rect) {
+    remember(ctx);
+    if ctx.is_maximized() {
+        ctx.set_maximized(false);
+        tokio::time::sleep(Duration::from_millis(400)).await;
+    }
+    place(ctx, r);
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    if let Some(f) = frame(ctx) {
+        let (x, y) =
+            (if f.2 > r.2 && r.0 > area.0 { r.0 + r.2 - f.2 } else { r.0 }, if f.3 > r.3 && r.1 > area.1 { r.1 + r.3 - f.3 } else { r.1 });
+        if (x, y) != (r.0, r.1) {
+            ctx.set_outer_position(dioxus::desktop::tao::dpi::PhysicalPosition::new(x.max(area.0), y.max(area.1)));
+        }
+    }
+}
+
+/// The places of the windows for Move and Resize › Arrange: this window first, then the other windows one by one.
+pub fn slots(id: &str) -> Option<&'static [&'static str]> {
+    Some(match id {
+        "window.arrlr" => &["window.left", "window.right"],
+        "window.arrrl" => &["window.right", "window.left"],
+        "window.arrtb" => &["window.top", "window.bottom"],
+        "window.arrbt" => &["window.bottom", "window.top"],
+        "window.arrq" => &["window.topleft", "window.topright", "window.bottomleft", "window.bottomright"],
+        _ => return None,
+    })
+}
+
+/// Window › Fill, Center, Move and Resize.
+pub async fn arrange(id: String) {
+    let ctx = dioxus::desktop::window();
+    if id == "window.fill" {
+        remember(&ctx);
+        ctx.set_maximized(true);
+        return;
+    }
+    let Some(area) = visible_area(&ctx).await else { return };
+    if id == "window.center" {
+        if let Some(f) = frame(&ctx) {
+            let (x, y) = centred((f.2, f.3), area);
+            ctx.set_outer_position(dioxus::desktop::tao::dpi::PhysicalPosition::new(x, y));
+        }
+        return;
+    }
+    if let Some(slots) = slots(&id) {
+        // this window and the other windows that are in view (one window: only this one takes its place)
+        let me = ctx.id();
+        let mut all = vec![ctx.clone()];
+        all.extend(OPEN_HERE.with(|w| {
+            w.borrow().iter().filter(|(i, ..)| *i != me).map(|(_, _, c)| c.clone()).filter(|c| !c.is_minimized()).collect::<Vec<_>>()
+        }));
+        for (c, slot) in all.iter().zip(slots) {
+            if let Some(r) = arranged(slot, area) {
+                put(c, r, area).await;
+            }
+        }
+        return;
+    }
+    if let Some(r) = arranged(&id, area) {
+        put(&ctx, r, area).await;
+    }
+}
+
+#[cfg(test)]
+mod arrange_tests {
+    use super::*;
+
+    #[test]
+    fn halves_and_quarters_fill_the_area() {
+        let a = (0, 38, 1600, 800);
+        assert_eq!(arranged("window.left", a), Some((0, 38, 800, 800)));
+        assert_eq!(arranged("window.right", a), Some((800, 38, 800, 800)));
+        assert_eq!(arranged("window.top", a), Some((0, 38, 1600, 400)));
+        assert_eq!(arranged("window.bottom", a), Some((0, 438, 1600, 400)));
+        assert_eq!(arranged("window.topright", a), Some((800, 38, 800, 400)));
+        assert_eq!(arranged("window.bottomleft", a), Some((0, 438, 800, 400)));
+        assert_eq!(slots("window.arrlr"), Some(&["window.left", "window.right"][..]));
+        assert_eq!(arranged("window.fill", a), None);
+    }
+
+    #[test]
+    fn centring_uses_the_middle_of_the_area() {
+        assert_eq!(centred((1000, 600), (0, 38, 1600, 800)), (300, 138));
     }
 }

@@ -950,7 +950,7 @@
       // some commands exist for documents only (pages, booklet) or for presentations only (slides, present)
       if (c.only) (el.closest('.md-split-btn') || el).hidden = (c.only === 'deck') !== deck;
       const args = el.dataset.args ? JSON.parse(el.dataset.args) : undefined;
-      if (c.checked) el.classList.toggle('on', !!c.checked(args));
+      if (c.checked) { el.classList.toggle('on', !!c.checked(args)); if (el.getAttribute('role') === 'switch') el.setAttribute('aria-checked', c.checked(args) ? 'true' : 'false'); }
       if (c.enabled) el.disabled = !c.enabled();
     }
     refreshFontBoxes();

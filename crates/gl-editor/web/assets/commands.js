@@ -184,7 +184,11 @@
   C('file.newBlank', { label: 'New blank document', icon: 'file-md', run: () => MD.uiNew('blank') });
   C('file.newDeck', { label: 'New blank presentation', icon: 'file-slides', run: () => MD.uiNew('blank-deck') });
   C('file.open', { label: 'Open…', icon: 'folder-open', key: 'Mod+O', run: () => MD.openDialog() });
-  C('file.save', { label: 'Save', icon: 'save', key: 'Mod+S', run: () => MD.save() });
+  C('file.autosave', { label: 'AutoSave', keywords: 'save automatically', checked: () => !!MD.pref('autosave'), run: () => {
+    MD.setPref('autosave', !MD.pref('autosave'));
+    MD.toast(MD.pref('autosave') ? 'AutoSave is on: saved documents are saved while you type.' : 'AutoSave is off.');
+  } });
+  C('file.save', { label: 'Save', icon: 'save', key: 'Mod+S', enabled: () => !!MD.doc.open, run: () => MD.save() });
   C('file.saveAs', { label: 'Save As…', icon: 'save-as', key: 'Mod+Shift+S', run: () => MD.saveAs() });
   C('file.printPage', { label: 'Print', icon: 'printer', keywords: 'pdf paper page setup preview', run: () => (MD.doc && MD.doc.open ? MD.showPrintPane() : ML.print()) });
   C('file.print', { label: 'Print…', icon: 'printer', key: 'Mod+P', keywords: 'pdf paper', run: () => ML.print() });
@@ -199,8 +203,8 @@
 
   // ================================================================== edit
   const ed = { editing: true };
-  C('edit.undo', { label: 'Undo', icon: 'undo', key: 'Mod+Z', run: () => { E.undo(); E.focus(); } });
-  C('edit.redo', { label: 'Redo', icon: 'redo', key: MD.isMac ? 'Mod+Shift+Z' : 'Mod+Y', run: () => { E.redo(); E.focus(); } });
+  C('edit.undo', { label: 'Undo', icon: 'undo', key: 'Mod+Z', enabled: () => !!MD.doc.open, run: () => { E.undo(); E.focus(); } });
+  C('edit.redo', { label: 'Redo', icon: 'redo', key: MD.isMac ? 'Mod+Shift+Z' : 'Mod+Y', enabled: () => !!MD.doc.open, run: () => { E.redo(); E.focus(); } });
   C('edit.cut', { ...ed, label: 'Cut', icon: 'cut', run: async () => { const t = E.selectedText(); if (!t) return; await clip(t); E.insert(''); } });
   C('edit.copy', { ...ed, label: 'Copy', icon: 'copy', run: async () => { const t = E.selectedText(); if (t) { await clip(t); MD.toast('Copied'); } } });
   C('edit.paste', { ...ed, label: 'Paste', icon: 'paste', run: async () => {

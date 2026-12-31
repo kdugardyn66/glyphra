@@ -788,7 +788,9 @@ mod list_dir_tests {
         let root = std::env::temp_dir().join(format!("gl-listdir-{}", std::process::id()));
         std::fs::create_dir_all(root.join("Sub")).unwrap();
         let v = list_dir(&root.join("nope").join("deeper"), "md").unwrap();
-        assert_eq!(v["path"].as_str().unwrap(), norm_path(&root).to_string_lossy());
+        // (Windows shows the temp folder as 8.3 "RUNNER~1" in one spelling and "runneradmin" with \\?\ in the other)
+        let got = std::fs::canonicalize(v["path"].as_str().unwrap()).unwrap();
+        assert_eq!(got, std::fs::canonicalize(&root).unwrap());
         assert!(v["note"].as_str().unwrap().contains("Cannot open"));
         assert!(v["entries"].as_array().unwrap().iter().any(|e| e["name"] == "Sub"));
         let _ = std::fs::remove_dir_all(&root);
